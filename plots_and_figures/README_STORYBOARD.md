@@ -3,7 +3,7 @@
 > **IGCN Course Project — Group 17 | Problem 2**  
 > **Members:** Aadya Rastogi (`24UEC006`) · Arpit Raj (`24UEC011`) · **Instructor:** Purnendu Karmakar  
 
-Navigate sequentially from **001** to **013** below to follow the complete narrative—from physical system architecture and ML forecasting through `SimPy` discrete-event validation, analytical verification, cross-scenario deployment analysis, and final deliverables.
+Navigate sequentially from **001** to **016** below to follow the complete narrative—from physical system architecture and ML forecasting through `SimPy` discrete-event validation, analytical verification, cross-scenario deployment analysis, advanced MILP/RL/conformal/mobility innovations, and automated unit tests.
 
 ---
 
@@ -21,7 +21,7 @@ Navigate sequentially from **001** to **013** below to follow the complete narra
 
 ### 003. UDN Spatial Topology & 48-Hour Multi-Zone Traffic Forecast
 ![003 UDN Topology and Traffic Dynamics](./003_udn_topology_and_traffic_dynamics.png)
-- **Story Point:** The 16 SBSs (`S0`–`S15`) span four urban zones (`Commercial`, `Residential`, `Transit`, `Mixed`). Notice how Commercial daytime peaks and Residential evening peaks are anti-correlated, creating natural spatial offloading headroom that `ST-MLP` tracks accurately.
+- **Story Point:** The 16 SBSs (`S0`–`S15`) span four urban zones (`Commercial`, `Residential`, `Transit`, `Mixed`). Commercial daytime peaks and Residential evening peaks are anti-correlated, creating natural spatial offloading headroom that `ST-MLP` tracks accurately.
 
 ---
 
@@ -81,4 +81,22 @@ Navigate sequentially from **001** to **013** below to follow the complete narra
 
 ### 013. Executive Summary & Complete Group 17 Deliverables
 ![013 Summary and Deliverables Overview](./013_summary_and_deliverables_overview.png)
-- **Story Point:** Consolidated summary of forecasting accuracy, energy/latency gains, analytical findings, Group 17 member details, and deliverables across `codes/`, `ieeetransclass/`, `report/`, `ppt/`, and `plots_and_figures/`.
+- **Story Point:** Consolidated summary of forecasting accuracy, energy/latency gains, analytical findings, Group 17 member details, and core deliverables.
+
+---
+
+### 014. Advanced Upgrades: Exact MILP, Conformal/RL Policies, 5G Multi-Level Sleep & UE Mobility
+![014 MILP RL Multi-Level and Handovers](./014_milp_rl_multilevel_and_handovers.png)
+- **Story Point:** Left: Adding millisecond 3GPP NR `SM1`/`SM2` micro-DTX on top of 15-min `SM3` deep sleep lifts SBS energy savings to **41.9%–43.4%** (`Conformal_TP_Sleep` / `TP-Sleep`) and **58.0%** (`Exact_MILP`). Right: Across 180 mobile UEs, `QLearning_TP_Sleep` reduces forced sleep handovers by ~50% compared to `DistanceAwareGreedy` (`5,504` vs. `10,921`).
+
+---
+
+### 015. PPP Stochastic Geometry Thinning & Multi-Objective Pareto Frontier
+![015 PPP Stochastic Geometry and Pareto](./015_ppp_stochastic_geometry_and_pareto.png)
+- **Story Point:** Left: Random PPP density thinning shows how reducing active BS density $\lambda_{\mathrm{act}}$ improves broadband SINR coverage (`>= 5 dB`) from `94.6%` to `99.3%` by lowering co-tier interference while trading off area throughput EE. Right: 2D Pareto frontier over $(\rho_{\mathrm{cut}}, z_\alpha)$ separates 6 non-dominated optimal operating points from dominated settings.
+
+---
+
+### 016. Live Execution Output — Algorithmic Innovations & Automated Unit Tests
+![016 Terminal Output Innovations and Tests](./016_terminal_output_innovations_and_tests.png)
+- **Story Point:** Authentic captured console output of `run_innovations.py` verifying `MG_Ensemble_Conformal` (`88.66%` empirical coverage, $R^2=0.9780$), `Exact_MILP`, `Conformal_TP_Sleep`, `QLearning_TP_Sleep`, 3GPP NR `SM1/SM2/SM3` break-even times, and **6/6 automated `unittest` checks passing in 0.275 s**.

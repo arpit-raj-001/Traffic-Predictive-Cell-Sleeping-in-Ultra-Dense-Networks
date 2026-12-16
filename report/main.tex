@@ -98,36 +98,40 @@ where $d$ is in meters, $f_c$ is in GHz, and log-normal shadow fading has standa
 \label{eq:sinr}
 \end{equation}
 where $g_i(\mathbf{u}) = 10^{-\mathrm{PL}_{\mathrm{UMi}}(\|\mathbf{u}-\mathbf{x}_i\|)/10}$ is the large-scale channel gain, $N_0 = -174$~dBm/Hz is thermal noise spectral density, $F_{\mathrm{NF}} = 7$~dB is the receiver noise figure, and $B_{\mathrm{SBS}}$ is the small-cell bandwidth. Following truncated 3GPP link adaptation ($\alpha_{\mathrm{se}} = 0.75$, peak spectral efficiency $5.5$~bps/Hz, outage cutoff $\gamma_{\mathrm{th}} = -3$~dB), the effective full-load capacity of cell $i$ (in Mbps) is
-\begin{equation}
-C_i = B_{\mathrm{SBS}} \cdot \mathbb{E}_{\mathbf{u} \in \mathcal{A}_i}\!\left[\mathbf{1}\{\gamma_i(\mathbf{u}) \ge \gamma_{\mathrm{th}}\}\min\!\left(\alpha_{\mathrm{se}}\log_2(1 + \gamma_i(\mathbf{u})), 5.5\right)\right],
+\begin{multline}
+C_i = B_{\mathrm{SBS}} \cdot \mathbb{E}_{\mathbf{u} \in \mathcal{A}_i}\Bigl[\mathbf{1}\{\gamma_i(\mathbf{u}) \ge \gamma_{\mathrm{th}}\} \\
+\times \min\!\left(\alpha_{\mathrm{se}}\log_2(1 + \gamma_i(\mathbf{u})), 5.5\right)\Bigr],
 \label{eq:cell_cap}
-\end{equation}
+\end{multline}
 evaluated via Monte-Carlo spatial integration over 1,200 uniformly distributed user locations across $\mathcal{A}$. Table~\ref{tab:sys_params} summarizes all physical parameters for the two deployment scenarios studied in this paper.
 
 \begin{table}[t]
 \centering
 \caption{Simulation System Parameters for Parameter Set A and Set B}
 \label{tab:sys_params}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcc@{}}
 \toprule
-\textbf{Parameter} & \textbf{Set A (Urban Dense)} & \textbf{Set B (Suburban Mod.)} \\
+\textbf{Parameter} & \textbf{Set A (Urban)} & \textbf{Set B (Suburban)} \\
 \midrule
 Service area side $L$ & 1000 m ($1.0\text{ km}^2$) & 1400 m ($1.96\text{ km}^2$) \\
 Number of SBSs $N_{\mathrm{SBS}}$ & 16 (4$\times$4 jittered) & 12 (3$\times$4 jittered) \\
 Coverage neighbor radius $R_{\mathrm{cov}}$ & 420 m & 620 m \\
 Carrier frequency $f_c$ & 3.5 GHz & 3.5 GHz \\
-Channel bandwidth ($B_{\mathrm{SBS}}, B_{\mathrm{MBS}}$) & (20, 20) MHz & (15, 20) MHz \\
+Bandwidth ($B_{\mathrm{SBS}}, B_{\mathrm{MBS}}$) & (20, 20) MHz & (15, 20) MHz \\
 TX power ($P_{\mathrm{tx}}^{\mathrm{SBS}}, P_{\mathrm{tx}}^{\mathrm{MBS}}$) & (30, 46) dBm & (30, 46) dBm \\
-SBS static / sleep power ($P_0, P_{\mathrm{sleep}}$) & 11.2 W / 1.2 W & 12.8 W / 1.5 W \\
-SBS wake power / switching energy & 12.5 W / 140 J & 12.5 W / 180 J \\
-MBS static power / slope ($P_0^M, \Delta_p^M$) & 130 W / 4.7 & 130 W / 4.7 \\
-Control slot duration $T_{\mathrm{slot}}$ & 900 s (15 min) & 900 s (15 min) \\
+SBS static / sleep ($P_0, P_{\mathrm{sleep}}$) & 11.2 / 1.2 W & 12.8 / 1.5 W \\
+SBS wake / switch energy & 12.5 W / 140 J & 12.5 W / 180 J \\
+MBS static / slope ($P_0^M, \Delta_p^M$) & 130 W / 4.7 & 130 W / 4.7 \\
+Control slot $T_{\mathrm{slot}}$ & 900 s (15 min) & 900 s (15 min) \\
 Baseline wake-up delay $\tau_w$ & 30 s & 45 s \\
-Peak cell demand / mean flow size & 29 Mbps / 1.4 Mb & 24 Mbps / 1.4 Mb \\
-Mean nominal SBS / MBS capacity & 45.09 / 105.44 Mbps & 31.67 / 93.14 Mbps \\
+Peak demand / flow size & 29 Mbps / 1.4 Mb & 24 Mbps / 1.4 Mb \\
+Mean SBS / MBS capacity & 45.09 / 105.44 Mbps & 31.67 / 93.14 Mbps \\
 Break-even sleep time $T_{\min}$ & 47.90 s & 59.73 s \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \subsection{EARTH Affine BS Power and Switching Model}
@@ -135,10 +139,10 @@ Time is slotted into control epochs $t \in \{1, \dots, T\}$ of duration $T_{\mat
 \begin{equation}
 E_{i,t}^{\mathrm{SBS}} =
 \begin{cases}
-P_{\mathrm{sleep}} T_{\mathrm{slot}}, & s_{i,t} = 0, \\
-\bigl(P_0 + \Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}} \rho_{i,t}\bigr) T_{\mathrm{slot}}, & s_{i,t}=1,\, s_{i,t-1}=1, \\
-P_{\mathrm{wake}}\tau_w + P_{\mathrm{act}}(\rho_{i,t})(T_{\mathrm{slot}} - \tau_w) + E_{\mathrm{sw}}, & \text{reactive wake}, \\
-P_{\mathrm{act}}(\rho_{i,t})T_{\mathrm{slot}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w + E_{\mathrm{sw}}, & \text{proactive pre-wake},
+P_{\mathrm{sleep}} T_{\mathrm{slot}}, & \text{sleep } (s_{i,t} = 0), \\
+P_{\mathrm{act}}(\rho_{i,t}) T_{\mathrm{slot}}, & \text{stay active}, \\
+P_{\mathrm{wake}}\tau_w + P_{\mathrm{act}}(\rho_{i,t})(T_{\mathrm{slot}} - \tau_w) + E_{\mathrm{sw}}, & \text{reactive}, \\
+P_{\mathrm{act}}(\rho_{i,t})T_{\mathrm{slot}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w + E_{\mathrm{sw}}, & \text{pre-wake},
 \end{cases}
 \label{eq:sbs_energy}
 \end{equation}
@@ -208,10 +212,11 @@ where $\bar{\gamma}(n_{\mathrm{act}})$ is the median SINR (dB) at $r_{\mathrm{ef
 
 \subsection{First-Order Optimality Condition for Static Threshold $\rho_{\mathrm{th}}^*$}
 To understand why an excessively aggressive sleep threshold degrades net energy efficiency, differentiate~\eqref{eq:ana_power} with respect to $\rho_{\mathrm{th}}$. Writing $p_{\mathrm{sleep}}'(\rho_{\mathrm{th}}) = \exp(-p_{\mathrm{raw}}/f_{\max}) f_{\rho}(\rho_{\mathrm{th}})$ where $f_{\rho}$ is the empirical utilization density, and incorporating the incremental MBS offload power $\Delta P_{\mathrm{MBS}}(\rho_{\mathrm{th}})$ incurred as sleeping traffic spills onto the macro tier, the marginal power change is
-\begin{equation}
-\frac{\partial \mathbb{E}[P_{\mathrm{tot}}]}{\partial \rho_{\mathrm{th}}} = -(P_0 - P_{\mathrm{sleep}}) p_{\mathrm{sleep}}'(\rho_{\mathrm{th}}) + \frac{E_{\mathrm{eff}}}{T_{\mathrm{slot}}} p_{\mathrm{sw}}'(\rho_{\mathrm{th}}) + \frac{\partial \Delta P_{\mathrm{MBS}}}{\partial \rho_{\mathrm{th}}},
+\begin{align}
+\frac{\partial \mathbb{E}[P_{\mathrm{tot}}]}{\partial \rho_{\mathrm{th}}} &= -(P_0 - P_{\mathrm{sleep}}) p_{\mathrm{sleep}}'(\rho_{\mathrm{th}}) \nonumber \\
+&\quad + \frac{E_{\mathrm{eff}}}{T_{\mathrm{slot}}} p_{\mathrm{sw}}'(\rho_{\mathrm{th}}) + \frac{\partial \Delta P_{\mathrm{MBS}}}{\partial \rho_{\mathrm{th}}},
 \label{eq:opt_thresh_foc}
-\end{equation}
+\end{align}
 where $E_{\mathrm{eff}} = E_{\mathrm{sw}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w$. Setting~\eqref{eq:opt_thresh_foc} to zero yields the optimal threshold $\rho_{\mathrm{th}}^*$ where marginal SBS static power savings equal marginal switching overhead plus macro-tier dynamic power inflation. As confirmed later in Table~\ref{tab:ana_sim}, once $\rho_{\mathrm{th}}$ exceeds $\approx 0.38$, $p_{\mathrm{sleep}}'(\rho_{\mathrm{th}})$ decays due to coverage saturation while switching and MBS offload penalties continue climbing, causing net SBS savings to plateau or decline at $\rho_{\mathrm{th}} = 0.44$.
 
 \section{Spatio-Temporal Traffic Synthesis and Prediction}
@@ -262,9 +267,12 @@ We benchmark five predictors:
 \centering
 \caption{One-Step ($H=1$, $W=6$) Traffic Prediction Benchmark on Held-Out Test Split (Set A)}
 \label{tab:pred_bench}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Model} & \textbf{RMSE (Mbps)} & \textbf{MAE (Mbps)} & \textbf{NRMSE (\%)} & \textbf{MAPE (\%)} & \textbf{$R^2$} \\
+\textbf{Model} & \textbf{RMSE} & \textbf{MAE} & \textbf{NRMSE} & \textbf{MAPE} & \textbf{$R^2$} \\
+ & \textbf{(Mbps)} & \textbf{(Mbps)} & \textbf{(\%)} & \textbf{(\%)} & \\
 \midrule
 SeasonalNaive & 2.746 & 1.377 & 16.51 & 11.74 & 0.9572 \\
 RidgeAR       & 2.564 & 1.415 & 15.42 & 13.84 & 0.9627 \\
@@ -272,7 +280,8 @@ T-MLP         & 2.009 & 0.978 & 12.08 & 9.37  & 0.9771 \\
 \textbf{ST-MLP} & 1.998 & \textbf{0.902} & 12.01 & \textbf{7.70} & 0.9773 \\
 \textbf{ST-HGBR} & \textbf{1.979} & \textbf{0.902} & \textbf{11.90} & 8.28 & \textbf{0.9777} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure*}[t]
@@ -355,6 +364,8 @@ We compare five policies:
 \centering
 \caption{Nominal Performance Comparison Across Scheduling Policies on Parameter Set A ($\kappa = 1.0, \tau_w = 30$~s)}
 \label{tab:nom_setA}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lcccccccc@{}}
 \toprule
 \textbf{Policy} & \textbf{Total Energy} & \textbf{Total Saving} & \textbf{SBS Saving} & \textbf{Energy Eff.} & \textbf{Mean Delay} & \textbf{95\% Delay} & \textbf{Outage Prob.} & \textbf{Switches /} \\
@@ -366,7 +377,8 @@ Hysteresis Threshold& 32.73 & 7.95  & 31.29 & 0.779 & 202.8 & 783.6 & 12.82 & 28
 \textbf{TP-Sleep (Proposed)} & \textbf{32.38} & \textbf{8.94} & 27.65 & \textbf{0.787} & \textbf{175.6} & \textbf{765.3} & \textbf{11.94} & \textbf{249 / 0.05} \\
 Oracle Bound        & 31.66 & 10.95 & 34.75 & 0.805 & 178.3 & 766.6 & 12.77 & 259 / 0.00 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \begin{figure*}[t]
@@ -402,6 +414,8 @@ Fig.~\ref{fig:wakeup_rel} isolates the effect of BS hardware wake-up latency $\t
 \centering
 \caption{Analytical vs.\ SimPy Threshold Validation (Set A, Fixed Threshold)}
 \label{tab:ana_sim}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}ccccc@{}}
 \toprule
 \textbf{$\rho_{\mathrm{th}}$} & \textbf{Ana. SBS} & \textbf{SimPy SBS} & \textbf{Ana. Delay} & \textbf{SimPy Delay} \\
@@ -414,7 +428,8 @@ Fig.~\ref{fig:wakeup_rel} isolates the effect of BS hardware wake-up latency $\t
 0.38 & 25.57 & 33.83 & 147.3 & 230.4 \\
 0.44 & 26.65 & 33.33 & 148.9 & 258.2 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure*}[t]
@@ -434,6 +449,8 @@ Fig.~\ref{fig:ana_margin}(b) demonstrates the tunable energy-reliability Pareto 
 \centering
 \caption{Cross-Scenario Comparison: Urban Dense (Set A) vs.\ Suburban Moderate (Set B)}
 \label{tab:set_ab}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 \textbf{Policy} & \multicolumn{2}{c}{\textbf{Set A (16 SBS, 20 MHz)}} & \multicolumn{2}{c}{\textbf{Set B (12 SBS, 15 MHz)}} \\
@@ -446,7 +463,8 @@ Hyst. Thresh.   & 0.779 & 202.8 & 0.463 & 279.1 \\
 \textbf{TP-Sleep} & \textbf{0.787} & \textbf{175.6} & \textbf{0.470} & \textbf{235.7} \\
 Oracle Bound    & 0.805 & 178.3 & 0.473 & 239.1 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure*}[t]

@@ -1,102 +1,49 @@
-# IGCN Project — Group 17 (Problem 2)
+# IGCN Project — Group 17 (`codes/` Reference)
 ## Traffic-Predictive Cell Sleeping in Ultra-Dense Networks
 
-- **Group Number:** 17
-- **Members:** Aadya Rastogi (`24UEC006`), Arpit Raj (`24UEC011`)
+- **Group Number:** 17 · **Members:** Aadya Rastogi (`24UEC006`), Arpit Raj (`24UEC011`)
 - **Course Instructor:** Purnendu Karmakar
-- **Language / Frameworks:** Python 3.13, SimPy, NumPy, SciPy, Pandas, scikit-learn, Matplotlib, python-pptx
+- **Stack:** Python 3.13, SimPy, SciPy (HiGHS MILP), NumPy, Pandas, scikit-learn, Matplotlib, Pillow, python-pptx
 
 ---
 
-## 1. Directory Structure
+## 1. Complete Source Module Inventory (19 Python Files)
 
-```text
-mywork/
-├── codes/
-│   ├── src/
-│   │   ├── config.py              # Parameter Set A (Urban Dense) & Set B (Suburban Moderate)
-│   │   ├── traffic_generator.py   # 14-day multi-zone spatio-temporal UDN dataset generator
-│   │   ├── analytics.py           # Closed-form derivations (T_min, power, M/G/1-PS+wake delay, SINR)
-│   │   ├── predictor.py           # SeasonalNaive, RidgeAR, T-MLP, ST-MLP, ST-HGBR benchmarks
-│   │   ├── simpy_udn.py           # SimPy discrete-event UDN simulator & TP-Sleep scheduler
-│   │   └── plotting.py            # IEEE-styled 300-DPI PNG & vector PDF figure generator
-│   ├── data/                      # Generated 14-day traffic & topology CSVs (Set A & Set B)
-│   ├── results/                   # Numerical experiment & sweep CSV tables
-│   ├── plots/                     # Generated figures (PNG & PDF)
-│   ├── run_all.py                 # Master script running all experiments and plots
-│   ├── generate_ppt.py            # Generates the 13-slide PowerPoint deck
-│   ├── requirements.txt
-│   └── README.md
-├── ieeetransclass/                # Official IEEEtran LaTeX class & BibTeX styles
-├── report/
-│   ├── main.tex                   # IEEE conference report (Overleaf / pdflatex ready)
-│   ├── IEEEtran.cls               # Local copy for one-click Overleaf upload
-│   └── figures/                   # Vector PDF & PNG figures referenced by main.tex
-└── ppt/
-    └── IGCN_Group17_Problem2.pptx # Final 13-slide presentation (including contribution slide)
-```
+### Entry-Point Scripts
+- `run_all.py` — Master pipeline running Set A & Set B traffic generation, predictor horizon/window sweeps, analytical vs. SimPy validation, wake-up latency & load sweeps, and exporting `fig1`–`fig6`.
+- `run_innovations.py` — Runs the advanced algorithmic innovation suite (Multi-Graph Conformal Ensemble, Online RLS, Exact SciPy MILP, Q-Learning, 3GPP NR SM1–SM3 multi-level sleep, UE Mobility handovers, PPP Stochastic Geometry, Pareto optimization), exports `fig7`–`fig8`, and executes the `unittest` suite.
+- `generate_ppt.py` — Generates the 13-slide plain-English presentation in `../ppt/`.
+- `generate_storyboard.py` — Executes pipelines, captures authentic terminal screenshot PNGs, renders architecture/heatmap/breakdown figures, and populates `../plots_and_figures/`.
+
+### Core Modeling & Simulation (`src/`)
+- `src/config.py` — `NetworkConfig` dataclass and presets for Parameter Set A (Urban Dense) & Parameter Set B (Suburban Moderate).
+- `src/traffic_generator.py` — Perturbed-grid `UDNTopology` builder and 14-day multi-zone spatio-temporal cellular traffic synthesizer.
+- `src/real_dataset_adapter.py` — External CSV/CDR spatial grid aggregator, linear missing-slot resampler, and statistical similarity audits (`ks_2samp`, `wasserstein_distance`, diurnal correlation).
+- `src/spatial_graph.py` — Multi-graph bundle (Gaussian distance, symmetric k-NN, interference-coupled $d^{-3.19}$), normalized symmetric Laplacian, multi-hop diffused signals, and Moran's $I$ autocorrelation.
+- `src/analytics.py` — 3GPP TR 38.901 UMi/UMa pathloss, Monte-Carlo SINR capacities, break-even $T_{\min}$, coverage-saturated power, Jensen-exact M/G/1-PS + quadratic wake-up delay, and stochastic SINR coverage.
+- `src/predictor.py` — Benchmarks `SeasonalNaive`, `RidgeAR`, `T_MLP`, `ST_MLP`, and `ST_HGBR`.
+- `src/deep_predictors.py` — Stacked Multi-Graph Ensemble (`MLP + HGBR`) with finite-sample Split-Conformal prediction intervals (`MG_Ensemble_Conformal`) and online Recursive Least Squares (`Online_RLS`).
+- `src/simpy_udn.py` — Discrete-event `simpy.Environment` simulator modeling Poisson flows, neighbor-first offloading, finite wake-up stalls $\tau_w$, and 5 policies.
+- `src/sleep_policies.py` — Object-oriented `BaseSleepPolicy` library: `DistanceAwareGreedyPolicy`, `HysteresisDwellPolicy`, `ConformalTPSleepPolicy`, and `QLearningSleepPolicy`.
+- `src/milp_optimizer.py` — Exact Mixed-Integer Linear Programming (`scipy.optimize.milp`) joint BS activation and traffic-routing solver.
+- `src/multi_level_sleep.py` — 3GPP NR 4-state sleep depth model (`SM1_Micro`, `SM2_Light`, `SM3_Deep`) and two-timescale DTX + deep sleep simulator.
+- `src/handover_mobility.py` — Random-waypoint pedestrian/vehicular UE mobility simulator tracking forced sleep handovers, ping-pong ratio, and RRC signaling overhead.
+- `src/stochastic_geometry.py` — PPP-thinned UDN Monte-Carlo analyzer computing broadband SINR coverage, Area Spectral Efficiency (ASE), and EE vs. active BS density $\lambda_{\text{act}}$.
+- `src/pareto_tuner.py` — Multi-objective grid search extracting the 2D non-dominated Pareto frontier over $(\rho_{\mathrm{cut}}, z_\alpha)$.
+- `src/ablation_experiments.py` — Orchestrates all advanced innovation experiments and outputs `fig7` & `fig8`.
+- `src/plotting.py` — Publication-grade 300-DPI PNG & vector PDF figure suite (`fig1`–`fig6`).
+
+### Automated Tests (`tests/`)
+- `tests/test_udn_suite.py` — 6 `unittest` cases validating $T_{\min}$ scaling, graph row-normalization, MILP coverage/offload constraints, multi-level break-even ordering, coverage bounds, and SimPy energy savings.
 
 ---
 
-## 2. Setup & Installation
-
-Install Python 3.10+ and the dependencies listed in `requirements.txt`:
+## 2. Execution Commands
 
 ```bash
 pip install -r requirements.txt
-```
-
----
-
-## 3. Reproducing All Datasets, Simulations, and Plots
-
-Run the master pipeline from `mywork/codes/`:
-
-```bash
 python run_all.py
-```
-
-This executes in ~90–120 seconds and automatically produces:
-1. **Datasets** in `data/`: `Set_A_Urban_Dense_traffic.csv`, `Set_A_Urban_Dense_topology.csv`, `Set_B_Suburban_Moderate_traffic.csv`, `Set_B_Suburban_Moderate_topology.csv`.
-2. **Numerical Result Tables** in `results/`:
-   - `predictor_benchmark_setA.csv`
-   - `predictor_horizon_sweep.csv` & `predictor_window_sweep.csv`
-   - `simpy_nominal_setA.csv` & `simpy_nominal_setB.csv`
-   - `simpy_load_sweep.csv`, `simpy_wakeup_sweep.csv`, `simpy_margin_sweep.csv`
-   - `analytical_vs_simpy_threshold.csv`
-3. **Publication Figures** in `plots/` and `../report/figures/`:
-   - `fig1_topology_and_traffic.(png|pdf)`
-   - `fig2_predictor_performance.(png|pdf)`
-   - `fig3_energy_efficiency_vs_load.(png|pdf)`
-   - `fig4_wakeup_delay_reliability.(png|pdf)`
-   - `fig5_analytical_validation_and_margin.(png|pdf)`
-   - `fig6_param_set_comparison.(png|pdf)`
-
-To regenerate the 13-slide presentation deck:
-
-```bash
+python run_innovations.py
+python -m unittest discover -s tests -v
 python generate_ppt.py
 ```
-
----
-
-## 4. Compiling the IEEE Conference Report (`main.tex`)
-
-### Option A: Overleaf (Recommended)
-1. Zip the contents of `mywork/report/` (`main.tex`, `IEEEtran.cls`, and `figures/`).
-2. Upload to [Overleaf](https://www.overleaf.com/) as a new project and compile with `pdfLaTeX`.
-
-### Option B: Local TeX Live / MiKTeX
-```bash
-cd ../report
-pdflatex main.tex
-pdflatex main.tex
-```
-
----
-
-## 5. External References & Attributions
-- Y. Zhu and S. Wang, "Joint Traffic Prediction and Base Station Sleeping for Energy Saving in Cellular Networks," *IEEE ICC*, 2021.
-- J. Lin et al., "A Data-Driven Base Station Sleeping Strategy Based on Traffic Prediction," *IEEE Trans. Netw. Sci. Eng.*, vol. 11, no. 6, pp. 5627–5643, 2024, DOI: `10.1109/TNSE.2021.3109614`.
-- G. Auer et al., "How much energy is needed to run a wireless network?," *IEEE Wireless Commun.*, 2011 (EARTH BS power model).
-- 3GPP TR 38.901 (UMi / UMa pathloss models), SimPy (`simpy.readthedocs.io`), and scikit-learn (`MLPRegressor`, `HistGradientBoostingRegressor`).

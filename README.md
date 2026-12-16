@@ -11,22 +11,25 @@
 
 Ultra-dense small-cell deployments (UDNs) deliver high area spectral efficiency for 5G and beyond-5G networks, yet suffer from severe energy waste during off-peak hours because static circuit power ($P_0$) dominates base station (BS) energy consumption even at near-zero traffic load. Conventional **reactive** cell-sleeping schemes (fixed-threshold and hysteresis rules) decide sleep/wake transitions from past slot utilization; when hardware wake-up latency ($\tau_w = 30\text{–}120\text{ s}$) coincides with sudden demand ramps, reactive policies trigger severe user-plane queuing stalls, elevated QoS outage, and costly offloading onto high-power macro base stations (MBSs).
 
-This project develops **TP-Sleep**, a **traffic-predictive proactive cell sleeping** framework combining:
-1. **Multi-Zone Spatio-Temporal Traffic Synthesis** across 14 days (15-min slots) with functional zones, spatial spillover, and burst surges.
-2. **Spatio-Temporal ML Forecasting (`ST-MLP` & `ST-HGBR`)** achieving **7.70% MAPE** ($R^2 = 0.9773$), outperforming temporal-only baselines.
-3. **Closed-Form Analytical Bounds** for break-even sleep duration $T_{\min}$, coverage-saturated energy savings, Jensen-exact M/G/1-PS + wake-up transient delay, and stochastic SINR coverage.
-4. **Discrete-Event `SimPy` UDN Simulation** modeling >100,000 Poisson user flows per run, 3GPP TR 38.901 UMi/UMa capacities, EARTH affine power with switching energy $E_{\text{sw}}$, neighbor-first offloading, and proactive pre-wakeup.
-5. **Cross-Scenario Sensitivity & Reproduction** comparing **Parameter Set A (Urban Dense)** vs. **Parameter Set B (Suburban Moderate)**.
+This project delivers a comprehensive, research-grade simulation & optimization platform built around **19 modular Python source & test files**:
+1. **Multi-Zone Spatio-Temporal Traffic Synthesis & Real-Data Adapter** across 14 days (15-min slots) + Milan-style CDR grid mapping & statistical distribution audits (`KS test`, `Wasserstein distance`).
+2. **Multi-Graph Diffusion & Conformal Forecasting** (`ST-MLP` at **7.70% MAPE**, `MG_Ensemble_Conformal` at **$R^2 = 0.9780$** with **88.66%** distribution-free empirical coverage, and adaptive `Online_RLS`).
+3. **Closed-Form Analytical Bounds & PPP Stochastic Geometry** ($T_{\min}$, coverage-saturated energy savings, Jensen-exact M/G/1-PS + quadratic wake delay $\frac{p_{\text{miss}}\tau_w^2}{2T_{\text{slot}}}$, and PPP thinning ASE/EE).
+4. **Discrete-Event `SimPy` Simulator & 8 Control Policies** including `TP-Sleep`, **Distribution-Free Conformal TP-Sleep**, **Contextual Q-Learning RL Sleep**, **Exact SciPy HiGHS MILP Optimal Solver**, **Distance-Aware Greedy**, and **Hysteresis Dwell**.
+5. **3GPP NR 4-State Multi-Level Sleep & UE Mobility Handovers** combining 15-min `SM3` deep sleep with millisecond `SM1`/`SM2` micro-DTX (boosting SBS savings to **41.9%–43.4%**) while auditing forced handovers and ping-pong ratios across 180 mobile UEs.
+6. **Cross-Scenario Sensitivity & Multi-Objective Pareto Tuning** comparing **Set A (Urban Dense)** vs. **Set B (Suburban Moderate)** + automated `unittest` verification (`6/6` tests passing).
 
 <p align="center">
   <img src="./plots_and_figures/001_system_architecture_and_power_model.png" alt="Two-Tier UDN Architecture and BS Power State Machine" width="95%"/>
 </p>
 
-> **Visual Walkthrough:** Browse all 13 diagrams, terminal outputs, and experimental plots sequentially in [`plots_and_figures/README_STORYBOARD.md`](./plots_and_figures/README_STORYBOARD.md).
+> **Visual Walkthrough:** Browse all 16 diagrams, terminal screenshots, heatmaps, and experimental plots sequentially in [`plots_and_figures/README_STORYBOARD.md`](./plots_and_figures/README_STORYBOARD.md).
 
 ---
 
 ## Key Quantitative Results
+
+### 1. SimPy Baseline & Proactive Policy Comparison (Set A & Set B)
 
 | Metric | Always-On | Fixed Threshold | Hysteresis Threshold | **TP-Sleep (Proposed)** | Oracle Bound |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -38,86 +41,66 @@ This project develops **TP-Sleep**, a **traffic-predictive proactive cell sleepi
 | **Set B: Total / SBS Energy Saving** | 0.00% / 0.00% | 10.34% / 36.89% | 10.06% / 36.57% | **11.29% / 32.91%** | 11.87% / 37.99% |
 | **Set B: Mean Delay / EE (Mbits/J)** | 231.9 ms / 0.417 | 287.7 ms / 0.465 | 279.1 ms / 0.463 | **235.7 ms / 0.470** | 239.1 ms / 0.473 |
 
-### Why TP-Sleep Outperforms Reactive Policies
-- **Eliminates Wake-Up Latency Stalls:** Proactive pre-wakeup triggers hardware warm-up $\tau_w$ seconds before slot boundaries, reducing wake misses from `20.29%` to `0.05%` (Set A) and `0.00%` (Set B). At $\tau_w = 120\text{ s}$, `FixedThreshold` mean delay surges to **615.4 ms** while `TP-Sleep` stays flat at **176.1 ms**.
-- **Avoids the MBS Power-Slope Penalty:** The umbrella MBS has a load-dependent power slope of $\Delta_p^M P_{\text{tx}}^M = 188\text{ W}/\rho$ vs. $4\text{ W}/\rho$ for an SBS ($47\times$ asymmetry). By prioritizing neighbor-SBS offloading (`<= 65%`), `TP-Sleep` uses less total grid energy (`32.38 kWh` vs. `32.56 kWh`) than `FixedThreshold` despite higher active SBS availability.
+### 2. Advanced Innovations: Conformal, Q-Learning, Two-Timescale DTX, Mobility & Exact MILP
+
+| Controller | Total Saving (%) | SBS SM3 Saving (%) | Two-Timescale SM1–SM3 (%) | Mean Delay (ms) | Forced HOs (180 UEs) | Ping-Pong HO (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `DistanceAwareGreedy` | 8.66% | 40.06% | 49.21% | 117.5 | 10,921 | 15.50% |
+| `HysteresisDwell(D=2)` | 7.44% | 41.41% | 50.19% | 134.7 | 9,307 | 9.88% |
+| `TP_Sleep_Gaussian` | 8.95% | 27.69% | 41.88% | 97.9 | 6,510 | 13.25% |
+| **`Conformal_TP_Sleep`** | **9.59%** | **30.22%** | **43.45%** | **98.7** | 6,228 | 13.59% |
+| **`QLearning_TP_Sleep`** | **9.24%** | 27.33% | 41.39% | **97.8** | **5,504** | **12.51%** |
+| `Exact_MILP_Optimal` | 3.89% | 45.45% | 58.03% | 107.3 | 2,476 | 7.77% |
 
 ---
 
-## Repository Structure
+## Complete Repository Structure (19 Python Modules + Report + Slides)
 
 ```text
 .
 ├── README.md                                  # Complete project documentation (this file)
 ├── codes/
-│   ├── README.md                              # Code-level execution & module reference
-│   ├── requirements.txt                       # Python package dependencies
-│   ├── run_all.py                             # Master simulation, ML training, sweep & plotting script
-│   ├── generate_ppt.py                        # Automated 13-slide PowerPoint generator
-│   ├── generate_storyboard.py                 # Runs all scripts, captures console screenshots & builds storyboard
+│   ├── README.md                              # Code-level API, CLI & test reference
+│   ├── requirements.txt                       # Python dependencies
+│   ├── run_all.py                             # Core simulation, ML sweeps, Set A/B & fig1..fig6
+│   ├── run_innovations.py                     # Advanced MILP, Conformal, RL, SM1-SM3, PPP, Pareto & tests
+│   ├── generate_ppt.py                        # Automated 13-slide PowerPoint generator (plain-English edition)
+│   ├── generate_storyboard.py                 # Captures live console screenshots & builds storyboard PNGs
+│   ├── tests/
+│   │   └── test_udn_suite.py                  # Automated 6-test unittest suite for physical/MILP invariants
 │   ├── src/
 │   │   ├── __init__.py
 │   │   ├── config.py                          # Parameter Set A (Urban Dense) & Set B (Suburban Moderate)
 │   │   ├── traffic_generator.py               # 14-day multi-zone UDN traffic synthesizer & spatial graph
-│   │   ├── analytics.py                       # 3GPP SINR capacities & closed-form energy/delay/coverage bounds
-│   │   ├── predictor.py                       # SeasonalNaive, RidgeAR, T-MLP, ST-MLP, ST-HGBR models
+│   │   ├── real_dataset_adapter.py            # Milan-style CDR grid aggregation, resampling & KS/Wasserstein audit
+│   │   ├── spatial_graph.py                   # Gaussian/k-NN/Interference graphs, Laplacian & Moran's I
+│   │   ├── analytics.py                       # 3GPP UMi/UMa SINR capacities & closed-form energy/delay bounds
+│   │   ├── predictor.py                       # SeasonalNaive, RidgeAR, T-MLP, ST-MLP, ST-HGBR benchmarks
+│   │   ├── deep_predictors.py                 # Multi-Graph Stacked Ensemble, Split-Conformal & Online RLS
 │   │   ├── simpy_udn.py                       # Discrete-event SimPy UDN simulator & TP-Sleep scheduler
-│   │   └── plotting.py                        # IEEE-styled 300-DPI PNG & vector PDF figure suite
+│   │   ├── sleep_policies.py                  # BaseSleepPolicy + DistanceGreedy, HysteresisDwell, Conformal, Q-Learning
+│   │   ├── milp_optimizer.py                  # Exact SciPy HiGHS MILP per-slot joint sleep & routing solver
+│   │   ├── multi_level_sleep.py               # 3GPP NR SM1/SM2/SM3 sleep depths & two-timescale DTX model
+│   │   ├── handover_mobility.py               # Random-waypoint UE mobility, forced HO & ping-pong signaling
+│   │   ├── stochastic_geometry.py             # PPP thinning SINR coverage, ASE & network EE sweep
+│   │   ├── pareto_tuner.py                    # 2D non-dominated Pareto frontier extractor (rho_cut, z_alpha)
+│   │   ├── ablation_experiments.py            # Runs all advanced innovations & generates fig7..fig8
+│   │   └── plotting.py                        # IEEE-styled 300-DPI PNG & vector PDF figure suite (fig1..fig6)
 │   ├── data/                                  # Generated 14-day CSV datasets & cell coordinates
-│   ├── results/                               # All numerical benchmark & sensitivity sweep CSVs
-│   └── plots/                                 # Generated IEEE figures (fig1..fig6 in PNG & PDF)
+│   ├── results/                               # All 14 benchmark, sweep & innovation CSV tables
+│   └── plots/                                 # Generated IEEE figures (fig1..fig8 in PNG & PDF)
 ├── plots_and_figures/
-│   ├── README_STORYBOARD.md                   # Visual storyboard displaying all 13 figures in sequence
-│   └── 001_*.png ... 013_*.png                # Diagrams, terminal screenshots, heatmaps & plots
+│   ├── README_STORYBOARD.md                   # Visual storyboard displaying all 16 figures inline
+│   └── 001_*.png ... 016_*.png                # Diagrams, terminal screenshots, heatmaps & plots
 ├── ieeetransclass/                            # Official IEEEtran.cls, bare_conf.tex, IEEEtran.bst & docs
 ├── report/
 │   ├── main.tex                               # IEEE conference format report (Overleaf / pdflatex ready)
 │   ├── IEEEtran.cls                           # Self-contained class file for compilation
 │   └── figures/                               # Vector PDF & PNG figures included by main.tex
 └── ppt/
-    └── IGCN_Group17_Problem2.pptx             # Final 13-slide presentation (including contribution slide)
+    ├── IGCN_Group17_Problem2.pptx             # Technical 13-slide presentation
+    └── IGCN_Group17_Problem2_Readable.pptx    # Plain-English 13-slide presentation (for general audiences)
 ```
-
----
-
-## System Model & Analytical Derivations
-
-### 1. Deployment Scenarios (`src/config.py`)
-| Parameter | Set A (`Urban Dense`) | Set B (`Suburban Moderate`) |
-| :--- | :---: | :---: |
-| Area Side $L$ / Small Cells $N_{\text{SBS}}$ | `1000 m` ($1.0\text{ km}^2$) / `16` | `1400 m` ($1.96\text{ km}^2$) / `12` |
-| Neighbor Coverage Radius $R_{\text{cov}}$ | `420 m` | `620 m` |
-| Bandwidth ($B_{\text{SBS}}, B_{\text{MBS}}$) | `20 MHz`, `20 MHz` | `15 MHz`, `20 MHz` |
-| SBS Static / Sleep / Wake Power | `11.2 W` / `1.2 W` / `12.5 W` | `12.8 W` / `1.5 W` / `12.5 W` |
-| Switching Energy $E_{\text{sw}}$ / Wake Delay $\tau_w$ | `140 J` / `30 s` | `180 J` / `45 s` |
-| Mean SBS / MBS Capacity | `45.09 Mbps` / `105.44 Mbps` | `31.67 Mbps` / `93.14 Mbps` |
-| **Break-Even Sleep Time $T_{\min}$** | **`47.90 s`** | **`59.73 s`** |
-
-### 2. Closed-Form Theoretical Bounds (`src/analytics.py`)
-- **Break-Even Sleep Duration:** Sleeping saves net energy over dwell $T_s$ only when static circuit savings exceed switching and wake-up transient overhead:
-  $$T_{\min} = \frac{E_{\mathrm{sw}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w}{P_0 - P_{\mathrm{sleep}}}$$
-- **Coverage-Saturated Sleeping Fraction:** Spatial neighbor guard ($k_{\min} \ge 1$) and MBS offload cap saturate simultaneous sleeping probability at $f_{\max} \approx 0.44$:
-  $$p_{\mathrm{sleep}}(\rho_{\mathrm{th}}) = f_{\max}\left(1 - \exp\!\left(-\frac{\mathbb{P}(\rho < \rho_{\mathrm{th}})}{f_{\max}}\right)\right)$$
-- **Jensen-Exact M/G/1-PS + Quadratic Wake-Up Delay:** Evaluating per-slot utilization expectation plus arrivals during $[0, \tau_w)$ on reactive wake-miss slots yields:
-  $$D_{\mathrm{total}} = \mathbb{E}_t\!\left[\frac{\bar{F}}{C_{\mathrm{eff},t}(1 - \rho_{\mathrm{eff},t})}\right] + \frac{p_{\mathrm{miss}}\tau_w^2}{2T_{\mathrm{slot}}}$$
-
----
-
-## Spatio-Temporal Traffic Forecasting (`src/predictor.py`)
-
-Each cell in the 14-day synthetic trace (`1,344` slots, split 7 days train / 3 days val / 4 days test) belongs to one of four functional zones (`commercial`, `residential`, `transit`, `mixed`) with Gaussian kernel spatial graph spillover $W_{ij} \propto \exp(-d_{ij}^2 / 2\ell^2)$ and localized flash-crowd bursts.
-
-| Model | Features Used | RMSE (Mbps) | MAE (Mbps) | NRMSE (%) | MAPE (%) | $R^2$ |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `SeasonalNaive` | Last slot + 24h lag | 2.746 | 1.377 | 16.51% | 11.74% | 0.9572 |
-| `RidgeAR` | Temporal lags + calendar | 2.564 | 1.415 | 15.42% | 13.84% | 0.9627 |
-| `T_MLP` | Temporal-only 64–32 MLP | 2.009 | 0.978 | 12.08% | 9.37% | 0.9771 |
-| **`ST_MLP`** | **Temporal + Spatial Graph Lags** | **1.998** | **0.902** | **12.01%** | **7.70%** | **0.9773** |
-| **`ST_HGBR`** | **Temporal + Spatial Graph Trees** | **1.979** | **0.902** | **11.90%** | **8.28%** | **0.9777** |
-
-<p align="center">
-  <img src="./plots_and_figures/005_predictor_horizon_and_window_ablation.png" alt="Predictor Horizon and Lookback Window Ablation" width="95%"/>
-</p>
 
 ---
 
@@ -127,67 +110,49 @@ Each cell in the 14-day synthetic trace (`1,344` slots, split 7 days train / 3 d
 | :---: | :---: |
 | <img src="./plots_and_figures/006_sleep_schedule_24h_heatmap.png" alt="24h Sleep Schedule Heatmap" width="100%"/> | <img src="./plots_and_figures/009_wakeup_delay_and_reliability.png" alt="Wake-Up Delay vs Latency and Outage" width="100%"/> |
 
-| Analytical vs. SimPy & Margin Trade-Off | Urban Dense (Set A) vs. Suburban Mod. (Set B) |
+| MILP, RL, Multi-Level Sleep & UE Handovers | PPP Stochastic Geometry & Pareto Frontier |
 | :---: | :---: |
-| <img src="./plots_and_figures/010_analytical_validation_and_safety_margin.png" alt="Analytical Validation and Safety Margin" width="100%"/> | <img src="./plots_and_figures/011_setA_vs_setB_scenario_comparison.png" alt="Set A vs Set B Comparison" width="100%"/> |
-
----
-
-## Module-by-Module Code Guide
-
-- [`codes/src/config.py`](./codes/src/config.py) — Immutable `NetworkConfig` dataclass and presets `get_urban_dense_config()` (Set A) & `get_suburban_moderate_config()` (Set B).
-- [`codes/src/traffic_generator.py`](./codes/src/traffic_generator.py) — Builds perturbed grid `UDNTopology`, spatial graph `adj_weights`, `neighbor_mask`, and generates reproducible 14-day CSV traffic traces.
-- [`codes/src/analytics.py`](./codes/src/analytics.py) — Computes 3GPP UMi/UMa pathloss, Monte-Carlo spatial SINR cell capacities, $T_{\min}$, analytical single-cell power/delay, and coverage probability.
-- [`codes/src/predictor.py`](./codes/src/predictor.py) — Builds multi-scale temporal + spatial neighbor graph lag features (`build_spatiotemporal_features`) and benchmarks all 5 predictors.
-- [`codes/src/simpy_udn.py`](./codes/src/simpy_udn.py) — Implements `_select_sleep_set_predictive()` (coverage-safe greedy selection + neighbor-first offload) and `run_simpy_policy()` (`simpy.Environment` flow simulator).
-- [`codes/src/plotting.py`](./codes/src/plotting.py) — Generates publication-grade 300-DPI PNG and vector PDF figures (`fig1`–`fig6`).
-- [`codes/run_all.py`](./codes/run_all.py) — Orchestrates dataset generation, predictor sweeps ($H$, $W$), SimPy nominal/load/$\tau_w$/$z_\alpha$/$\rho_{\text{th}}$ sweeps, Set B reproduction, and plot exports.
-- [`codes/generate_ppt.py`](./codes/generate_ppt.py) — Builds the 13-slide widescreen presentation [`ppt/IGCN_Group17_Problem2.pptx`](./ppt/IGCN_Group17_Problem2.pptx).
-- [`codes/generate_storyboard.py`](./codes/generate_storyboard.py) — Executes `run_all.py` & `generate_ppt.py`, renders PowerShell terminal output screenshots, creates architecture/heatmap/breakdown figures, and outputs `001`–`013` into [`plots_and_figures/`](./plots_and_figures).
+| <img src="./plots_and_figures/014_milp_rl_multilevel_and_handovers.png" alt="MILP RL Multi-Level Sleep and Mobility" width="100%"/> | <img src="./plots_and_figures/015_ppp_stochastic_geometry_and_pareto.png" alt="PPP Stochastic Geometry and Pareto Frontier" width="100%"/> |
 
 ---
 
 ## Quickstart & Reproduction
 
-### 1. Install Dependencies
 ```bash
+# 1. Install dependencies
 cd codes
 pip install -r requirements.txt
-```
 
-### 2. Run Full Simulations, Plots & Datasets
-```bash
+# 2. Run core SimPy experiments, predictor sweeps, Set A/B comparisons & fig1..fig6
 python run_all.py
-```
-Outputs are written automatically to `codes/data/`, `codes/results/`, `codes/plots/`, and `report/figures/`.
 
-### 3. Regenerate Presentation & Visual Storyboard
-```bash
+# 3. Run advanced algorithmic innovations (MILP, Conformal, RL, SM1-SM3, PPP, Mobility, Pareto) + unit tests
+python run_innovations.py
+
+# 4. Run unit tests standalone
+python -m unittest discover -s tests -v
+
+# 5. Regenerate presentation & visual storyboard
 python generate_ppt.py
 python generate_storyboard.py
 ```
 
-### 4. Compile IEEE Conference Report (`report/main.tex`)
+### Compiling the IEEE Report (`report/main.tex`)
 - **Overleaf (Recommended):** Upload the contents of [`report/`](./report) (`main.tex`, `IEEEtran.cls`, and `figures/`) to Overleaf and compile with `pdfLaTeX`.
-- **Local TeX Live / MiKTeX:**
-  ```bash
-  cd report
-  pdflatex main.tex
-  pdflatex main.tex
-  ```
+- **Local TeX Live / MiKTeX:** `cd report && pdflatex main.tex && pdflatex main.tex`
 
 ---
 
 ## Group Contributions
 
 - **Aadya Rastogi (`24UEC006`):** Two-tier system model & 3GPP/EARTH parameterization, closed-form analytical derivations ($T_{\min}$, coverage saturation, Jensen-exact M/G/1-PS wake-up delay, SINR coverage), spatio-temporal traffic synthesizer, and IEEE conference report authoring.
-- **Arpit Raj (`24UEC011`):** Spatio-temporal ML forecasting pipeline (`ST-MLP` / `ST-HGBR` & horizon/window ablations), `SimPy` discrete-event UDN simulator & `TP-Sleep` controller, Set A vs. Set B sensitivity sweeps, plotting suite, and 13-slide presentation deck.
+- **Arpit Raj (`24UEC011`):** Spatio-temporal ML & conformal forecasting pipelines (`ST-MLP`, `ST-HGBR`, `MG_Ensemble_Conformal`, `Online_RLS`), `SimPy` discrete-event simulator, MILP/Q-Learning/multi-level sleep innovations, mobility & PPP analyzers, unit tests, visual storyboard, and presentations.
 
 ---
 
 ## References & Citations
-1. Y. Zhu and S. Wang, "Joint Traffic Prediction and Base Station Sleeping for Energy Saving in Cellular Networks," *IEEE International Conference on Communications (ICC)*, 2021.
-2. J. Lin, Y. Chen, H. Zheng, M. Ding, P. Cheng, and L. Hanzo, "A Data-Driven Base Station Sleeping Strategy Based on Traffic Prediction," *IEEE Transactions on Network Science and Engineering*, vol. 11, no. 6, pp. 5627–5643, 2024, DOI: `10.1109/TNSE.2021.3109614`.
-3. G. Auer et al., "How much energy is needed to run a wireless network?," *IEEE Wireless Communications*, vol. 18, no. 5, pp. 40–49, Oct. 2011.
+1. Y. Zhu and S. Wang, "Joint Traffic Prediction and Base Station Sleeping for Energy Saving in Cellular Networks," *IEEE ICC*, 2021.
+2. J. Lin et al., "A Data-Driven Base Station Sleeping Strategy Based on Traffic Prediction," *IEEE Trans. Netw. Sci. Eng.*, vol. 11, no. 6, pp. 5627–5643, 2024, DOI: `10.1109/TNSE.2021.3109614`.
+3. G. Auer et al., "How much energy is needed to run a wireless network?," *IEEE Wireless Commun.*, vol. 18, no. 5, pp. 40–49, Oct. 2011.
 4. 3GPP TR 38.901, "Study on channel model for frequencies from 0.5 to 100 GHz," Rel. 16, 2020.
-5. Team SimPy (`simpy.readthedocs.io`) and scikit-learn (`MLPRegressor`, `HistGradientBoostingRegressor`).
+5. Team SimPy (`simpy.readthedocs.io`), SciPy (`scipy.optimize.milp` / HiGHS), and scikit-learn.
