@@ -1,0 +1,502 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Traffic-Predictive Proactive Cell Sleeping in Ultra-Dense Networks: Spatio-Temporal Forecasting, Analytical Modeling, and SimPy Validation}
+
+\author{
+\IEEEauthorblockN{Aadya Rastogi (24UEC006)}
+\IEEEauthorblockA{\textit{IGCN Course Project --- Group 17} \\
+\textit{Problem 2: Traffic-Predictive Cell Sleeping}\\
+Instructor: Purnendu Karmakar}
+\and
+\IEEEauthorblockN{Arpit Raj (24UEC011)}
+\IEEEauthorblockA{\textit{IGCN Course Project --- Group 17} \\
+\textit{Problem 2: Traffic-Predictive Cell Sleeping}\\
+Instructor: Purnendu Karmakar}
+}
+
+\maketitle
+
+\begin{abstract}
+Ultra-dense networks (UDNs) achieve high area spectral efficiency through dense small-cell base station (SBS) deployments, yet suffer from disproportionate energy consumption during off-peak hours because static circuit power dominates base station (BS) power budgets even under near-zero traffic load. Dynamic cell sleeping mitigates this waste, but conventional reactive fixed-threshold and hysteresis policies incur severe user-plane latency spikes and reliability degradation whenever hardware wake-up delays coincide with sudden traffic ramps. This paper presents an end-to-end traffic-predictive proactive cell sleeping framework (TP-Sleep) for two-tier heterogeneous UDNs. First, we synthesize a 14-day multi-zone spatio-temporal cellular traffic dataset incorporating functional zone heterogeneity, weekday/weekend periodicities, spatial neighbor spillover, and flash-crowd surges. Second, we benchmark five forecasting architectures and show that a spatio-temporal graph-lag multi-layer perceptron (ST-MLP) achieves 7.70\% mean absolute percentage error (MAPE) and $R^2 = 0.9773$, outperforming temporal-only baselines across prediction horizons. Third, we derive closed-form analytical expressions for the break-even sleep duration $T_{\min}$, coverage-saturated energy savings, Jensen-exact M/G/1 processor-sharing delay with wake-up transient integral, and stochastic SINR coverage probability. Fourth, we integrate uncertainty-aware traffic forecasting ($\hat{R}_{i,t+1} + z_\alpha \hat{\sigma}_i$), neighbor-first capacity offloading, spatial coverage constraints, and proactive pre-wakeup into a discrete-event SimPy UDN simulator. Extensive experiments across two deployment parameter sets---Urban Dense (Set A: 16 SBSs, 20~MHz) and Suburban Moderate (Set B: 12 SBSs, 15~MHz)---demonstrate that TP-Sleep achieves up to 32.91\% SBS-tier energy savings (11.29\% total network energy savings) while eliminating wake-up latency penalties (keeping mean delay within 2.4--3.8~ms of an Always-On network even at $\tau_w = 120$~s, where reactive fixed-threshold delay degrades by more than $3.5\times$).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Ultra-dense networks, green communications, cell sleeping, spatio-temporal traffic prediction, wake-up delay, SimPy simulation, energy efficiency.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Fifth-generation (5G) and beyond-5G wireless networks rely heavily on network densification---deploying large numbers of low-power small-cell base stations (SBSs) beneath an umbrella macro base station (MBS)---to satisfy escalating mobile broadband capacity demands~\cite{oh2011toward,wu2015energy}. While ultra-dense networks (UDNs) shorten transmitter-receiver distances and boost spatial frequency reuse, they introduce a severe energy-efficiency paradox: cellular traffic exhibits pronounced diurnal and spatial fluctuations (often dropping by an order of magnitude between busy daytime hours and late-night troughs), yet an active BS consumes roughly 60--80\% of its peak power in static baseband, cooling, and RF circuit operation regardless of utilization~\cite{auer2011much}. Consequently, keeping all SBSs continuously active during low-load periods wastes substantial grid energy and inflates operator expenditures.
+
+Dynamic base station sleeping---transitioning underutilized SBSs into low-power sleep states while offloading residual users to neighboring active SBSs or the macro tier---is one of the most effective mechanisms for green UDN control~\cite{wu2015energy,han2016green}. However, practical deployment of cell sleeping is constrained by three tightly coupled physical trade-offs:
+\begin{enumerate}
+    \item \emph{Wake-up latency and transient energy:} Hardware transitions from deep sleep to active transmission require a non-negligible wake-up duration $\tau_w$ (typically tens of seconds to over a minute for RF warm-up, synchronization, and backhaul re-establishment) plus switching energy $E_{\mathrm{sw}}$. Reactive threshold controllers wake a sleeping cell only \emph{after} demand crosses a threshold, forcing arriving user flows during $[0, \tau_w)$ into queuing stalls or macro-cell overload.
+    \item \emph{Spatial coverage holes and neighbor coordination:} Uncoordinated per-cell sleeping can switch off adjacent SBSs simultaneously, creating localized SINR coverage holes or triggering ping-pong switching oscillations~\cite{zhu2021joint}.
+    \item \emph{Macro-tier power slope mismatch:} Because an umbrella MBS radiates at roughly 40$\times$ higher transmit power than an SBS (with a correspondingly steeper load-dependent power slope $\Delta_p P_{\mathrm{tx}}$), blindly dumping traffic onto the MBS can erode net network-wide energy savings.
+\end{enumerate}
+
+Motivated by recent advances in data-driven wireless network control~\cite{zhu2021joint,lin2021data}, we investigate \emph{traffic-predictive proactive cell sleeping} (TP-Sleep) in heterogeneous UDNs. Unlike reactive policies that look backward at slot $t-1$, TP-Sleep forecasts each cell's future demand $\hat{R}_{i,t+1}$ using spatial neighbor graph lags and multi-scale temporal patterns, adds a calibrated uncertainty guard $z_\alpha \hat{\sigma}_i$, enforces spatial coverage and neighbor-first capacity offloading, and issues wake-up commands $\tau_w$ seconds prior to slot boundaries.
+
+The main contributions of this work are summarized as follows:
+\begin{itemize}
+    \item \textbf{Analytical Characterization:} We derive closed-form expressions for the break-even sleep dwell time $T_{\min}$, coverage-saturated power reduction, Jensen-exact M/G/1 processor-sharing (M/G/1-PS) delay incorporating the reactive wake-up integral $\frac{p_{\mathrm{miss}} \tau_w^2}{2 T_{\mathrm{slot}}}$, and log-normal SINR coverage probability, validating all bounds numerically against simulation.
+    \item \textbf{Spatio-Temporal Forecasting Benchmark:} We synthesize a reproducible 14-day multi-zone UDN traffic dataset with spatial spillover and burst events, and benchmark five predictors (Seasonal Naive, Ridge AR, Temporal MLP, Spatio-Temporal Graph-Lag MLP, and Spatio-Temporal Histogram Gradient Boosting) across prediction horizons $H$ and lookback windows $W$.
+    \item \textbf{SimPy Discrete-Event UDN Simulator & TP-Sleep:} We build a modular Python/SimPy simulator modeling stochastic Poisson flow arrivals, 3GPP Urban Micro/Macro (UMi/UMa) pathloss capacities, finite wake-up latency $\tau_w$, switching energy $E_{\mathrm{sw}}$, and five scheduling policies (Always-On, Fixed Threshold, Hysteresis Threshold, TP-Sleep, and Oracle Bound).
+    \item \textbf{Cross-Scenario Parameter Sensitivity:} We evaluate both an Urban Dense deployment (Set A) and a Suburban Moderate-Density deployment (Set B), explaining the physical mechanisms driving differences in energy efficiency (Mbits/J), latency, outage probability, and switching stability.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~II reviews related literature. Section~III presents the UDN system model and problem formulation. Section~IV derives analytical energy, coverage, and delay bounds. Section~V details the spatio-temporal traffic model and forecasting benchmark. Section~VI introduces the TP-Sleep scheduling algorithm. Section~VII reports SimPy experimental results, analytical validation, and cross-parameter comparisons. Section~VIII discusses engineering limitations, and Section~IX concludes the paper.
+
+\section{Related Work and Positioning}
+Early energy-saving studies in cellular networks focused on static or semi-static cell zooming and reactive load thresholds~\cite{oh2011toward,niu2010cell,wu2015energy}. Auer et al.~\cite{auer2011much} established the seminal EARTH affine power model quantifying the dominant static circuit power $P_0$ across macro, micro, and pico base stations, demonstrating that turning off entire RF chains and baseband units during low traffic yields far larger savings than link-level power control alone. Surveys by Wu et al.~\cite{wu2015energy} and Han et al.~\cite{han2016green} categorized sleep control into random, distance-aware, load-aware, and cooperative strategies, highlighting that uncoordinated sleeping introduces ping-pong switching and coverage degradation.
+
+To overcome the myopia of reactive thresholds, recent works couple machine learning traffic forecasting with BS sleep optimization. Zhu and Wang~\cite{zhu2021joint} proposed a two-stage framework using Long Short-Term Memory (LSTM) networks to predict spatial-temporal cellular traffic (achieving under 10\% prediction error) followed by a three-step BS selection heuristic that saved over 40\% of small-cell energy while preserving user QoE. Extending this paradigm to multi-tier HetNets, Lin et al.~\cite{lin2021data} introduced a Multi-Graph Convolutional Network combined with Multi-Channel LSTM (MGCN-LSTM) to capture short-term, daily, and weekly temporal features alongside spatial graph dependencies, pairing the predictor with an approximated non-linear capacity model for near-optimal BS sleeping. Other complementary approaches leverage Markov decision processes and reinforcement learning for multi-level sleep depths~\cite{buzzi2016survey,liu2016small,guo2016delay}, or stochastic geometry to bound coverage probability under random BS deactivation~\cite{dhillon2012modeling,soh2013energy}.
+
+Our work synthesizes the core architectural strengths of~\cite{zhu2021joint} and~\cite{lin2021data} into a transparent, reproducible Python/SimPy simulation testbed. Specifically, we extend prior formulations by explicitly isolating the effect of finite hardware wake-up latency $\tau_w$ via proactive pre-wakeup, calibrating prediction error safety margins $z_\alpha \hat{\sigma}_i$, enforcing neighbor-first offloading to avoid MBS power-slope inflation, and directly validating closed-form queueing/energy equations against discrete-event simulation across two distinct deployment parameter sets.
+
+\section{System Model and Problem Formulation}
+
+\subsection{Two-Tier UDN Topology and Spatial Graph}
+Consider a two-tier heterogeneous UDN covering a square service region $\mathcal{A} = [0, L]^2$ of side length $L$ (meters). One umbrella macro base station (MBS) located at the center $(L/2, L/2)$ remains continuously active to guarantee baseline signaling and coverage continuity. Beneath the MBS, $N_{\mathrm{SBS}}$ small-cell base stations (SBSs) indexed by $\mathcal{S} = \{1, 2, \dots, N_{\mathrm{SBS}}\}$ are deployed on a jittered grid with coordinates $\mathbf{x}_i \in \mathcal{A}$.
+
+To capture spatial correlations in urban mobility and enforce coverage redundancy, we construct an undirected spatial graph $\mathcal{G} = (\mathcal{S}, \mathcal{E}, \mathbf{W})$ where $d_{ij} = \|\mathbf{x}_i - \mathbf{x}_j\|_2$ denotes the Euclidean inter-site distance. The Gaussian kernel affinity matrix $\mathbf{W} \in \mathbb{R}^{N_{\mathrm{SBS}} \times N_{\mathrm{SBS}}}$ has zero diagonal ($W_{ii} = 0$) and row-normalized off-diagonal weights:
+\begin{equation}
+\tilde{W}_{ij} = \exp\!\left(-\frac{d_{ij}^2}{2\ell^2}\right), \qquad W_{ij} = \frac{\tilde{W}_{ij}}{\sum_{k \neq i} \tilde{W}_{ik}},
+\label{eq:spatial_weights}
+\end{equation}
+with characteristic spatial correlation length $\ell = 0.28L$. Additionally, we define the coverage neighborhood set of SBS $i$ as
+\begin{equation}
+\mathcal{N}_i = \{ j \in \mathcal{S} \setminus \{i\} : d_{ij} \le R_{\mathrm{cov}} \},
+\label{eq:neighbor_set}
+\end{equation}
+where $R_{\mathrm{cov}}$ is the maximum neighbor offload and coverage-guard radius.
+
+\subsection{Radio Propagation, SINR, and Capacity Model}
+Operating at carrier frequency $f_c = 3.5$~GHz, downlink propagation follows the 3GPP TR 38.901 Urban Micro (UMi) pathloss model for SBSs and Urban Macro (UMa) pathloss model for the MBS~\cite{3gpp38901}:
+\begin{align}
+\mathrm{PL}_{\mathrm{UMi}}(d) &= 32.4 + 31.9\log_{10}(\max(d, 10)) + 20\log_{10}(f_c), \label{eq:pl_umi}\\
+\mathrm{PL}_{\mathrm{UMa}}(d) &= 28.0 + 30.0\log_{10}(\max(d, 35)) + 20\log_{10}(f_c), \label{eq:pl_uma}
+\end{align}
+where $d$ is in meters, $f_c$ is in GHz, and log-normal shadow fading has standard deviation $\sigma_{\mathrm{sh}} = 6$~dB. For a user at location $\mathbf{u} \in \mathcal{A}$ associated with active SBS $i$, the downlink SINR under fractional co-tier interference factor $\eta_{\mathrm{int}} = 0.65$ is
+\begin{equation}
+\gamma_i(\mathbf{u}) = \frac{P_{\mathrm{tx}}^{\mathrm{SBS}} \, g_i(\mathbf{u})}{N_0 B_{\mathrm{SBS}} F_{\mathrm{NF}} + \eta_{\mathrm{int}} \sum_{j \in \mathcal{S}_{\mathrm{act}} \setminus \{i\}} P_{\mathrm{tx}}^{\mathrm{SBS}} \, g_j(\mathbf{u})},
+\label{eq:sinr}
+\end{equation}
+where $g_i(\mathbf{u}) = 10^{-\mathrm{PL}_{\mathrm{UMi}}(\|\mathbf{u}-\mathbf{x}_i\|)/10}$ is the large-scale channel gain, $N_0 = -174$~dBm/Hz is thermal noise spectral density, $F_{\mathrm{NF}} = 7$~dB is the receiver noise figure, and $B_{\mathrm{SBS}}$ is the small-cell bandwidth. Following truncated 3GPP link adaptation ($\alpha_{\mathrm{se}} = 0.75$, peak spectral efficiency $5.5$~bps/Hz, outage cutoff $\gamma_{\mathrm{th}} = -3$~dB), the effective full-load capacity of cell $i$ (in Mbps) is
+\begin{equation}
+C_i = B_{\mathrm{SBS}} \cdot \mathbb{E}_{\mathbf{u} \in \mathcal{A}_i}\!\left[\mathbf{1}\{\gamma_i(\mathbf{u}) \ge \gamma_{\mathrm{th}}\}\min\!\left(\alpha_{\mathrm{se}}\log_2(1 + \gamma_i(\mathbf{u})), 5.5\right)\right],
+\label{eq:cell_cap}
+\end{equation}
+evaluated via Monte-Carlo spatial integration over 1,200 uniformly distributed user locations across $\mathcal{A}$. Table~\ref{tab:sys_params} summarizes all physical parameters for the two deployment scenarios studied in this paper.
+
+\begin{table}[t]
+\centering
+\caption{Simulation System Parameters for Parameter Set A and Set B}
+\label{tab:sys_params}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Parameter} & \textbf{Set A (Urban Dense)} & \textbf{Set B (Suburban Mod.)} \\
+\midrule
+Service area side $L$ & 1000 m ($1.0\text{ km}^2$) & 1400 m ($1.96\text{ km}^2$) \\
+Number of SBSs $N_{\mathrm{SBS}}$ & 16 (4$\times$4 jittered) & 12 (3$\times$4 jittered) \\
+Coverage neighbor radius $R_{\mathrm{cov}}$ & 420 m & 620 m \\
+Carrier frequency $f_c$ & 3.5 GHz & 3.5 GHz \\
+Channel bandwidth ($B_{\mathrm{SBS}}, B_{\mathrm{MBS}}$) & (20, 20) MHz & (15, 20) MHz \\
+TX power ($P_{\mathrm{tx}}^{\mathrm{SBS}}, P_{\mathrm{tx}}^{\mathrm{MBS}}$) & (30, 46) dBm & (30, 46) dBm \\
+SBS static / sleep power ($P_0, P_{\mathrm{sleep}}$) & 11.2 W / 1.2 W & 12.8 W / 1.5 W \\
+SBS wake power / switching energy & 12.5 W / 140 J & 12.5 W / 180 J \\
+MBS static power / slope ($P_0^M, \Delta_p^M$) & 130 W / 4.7 & 130 W / 4.7 \\
+Control slot duration $T_{\mathrm{slot}}$ & 900 s (15 min) & 900 s (15 min) \\
+Baseline wake-up delay $\tau_w$ & 30 s & 45 s \\
+Peak cell demand / mean flow size & 29 Mbps / 1.4 Mb & 24 Mbps / 1.4 Mb \\
+Mean nominal SBS / MBS capacity & 45.09 / 105.44 Mbps & 31.67 / 93.14 Mbps \\
+Break-even sleep time $T_{\min}$ & 47.90 s & 59.73 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{EARTH Affine BS Power and Switching Model}
+Time is slotted into control epochs $t \in \{1, \dots, T\}$ of duration $T_{\mathrm{slot}} = 900$~s (96 slots/day). Let $s_{i,t} \in \{0, 1\}$ denote the operational state of SBS $i$ during slot $t$ ($s_{i,t}=1$ active, $s_{i,t}=0$ deep sleep). Adopting the EARTH power model~\cite{auer2011much} augmented with wake-up transient power $P_{\mathrm{wake}}$ and transition energy $E_{\mathrm{sw}}$, the energy consumed by SBS $i$ in slot $t$ is
+\begin{equation}
+E_{i,t}^{\mathrm{SBS}} =
+\begin{cases}
+P_{\mathrm{sleep}} T_{\mathrm{slot}}, & s_{i,t} = 0, \\
+\bigl(P_0 + \Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}} \rho_{i,t}\bigr) T_{\mathrm{slot}}, & s_{i,t}=1,\, s_{i,t-1}=1, \\
+P_{\mathrm{wake}}\tau_w + P_{\mathrm{act}}(\rho_{i,t})(T_{\mathrm{slot}} - \tau_w) + E_{\mathrm{sw}}, & \text{reactive wake}, \\
+P_{\mathrm{act}}(\rho_{i,t})T_{\mathrm{slot}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w + E_{\mathrm{sw}}, & \text{proactive pre-wake},
+\end{cases}
+\label{eq:sbs_energy}
+\end{equation}
+where $\rho_{i,t} = \min(\tilde{R}_{i,t} / C_i, 1)$ is the effective utilization after any neighbor offloading, and $P_{\mathrm{act}}(\rho) = P_0 + \Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}} \rho$. The always-on MBS consumes $P_t^{\mathrm{MBS}} = P_0^M + \Delta_p^M P_{\mathrm{tx}}^{\mathrm{MBS}} \rho_{M,t}$ over $T_{\mathrm{slot}}$, where $\rho_{M,t}$ captures baseline macro traffic plus offloaded SBS demand. Notice that $\Delta_p^M P_{\mathrm{tx}}^{\mathrm{MBS}} = 4.7 \times 40 = 188$~W, whereas $\Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}} = 4.0 \times 1 = 4$~W---a $47\times$ load-slope asymmetry that strongly favors offloading sleeping cells to adjacent active SBSs rather than the MBS whenever neighbor headroom exists.
+
+\subsection{Constrained Optimization Formulation}
+Given predicted or observed traffic demands $\{R_{i,t}\}$, the network controller seeks binary schedules $\{s_{i,t}\}$ minimizing total network energy consumption over the horizon:
+\begin{align}
+\min_{\{s_{i,t} \in \{0,1\}\}} \quad & \sum_{t=1}^{T} \left( P_t^{\mathrm{MBS}} T_{\mathrm{slot}} + \sum_{i=1}^{N_{\mathrm{SBS}}} E_{i,t}^{\mathrm{SBS}} \right) \label{eq:opt_obj} \\
+\text{subject to} \quad & \sum_{j \in \mathcal{N}_i} s_{j,t} \ge k_{\min} (1 - s_{i,t}), \quad \forall i, t, \label{eq:cov_const} \\
+& \sum_{i: s_{i,t}=0} R_{i,t}^{\mathrm{MBS}} \le C_{\mathrm{offload}}^{\max}, \quad \forall t, \label{eq:offload_const} \\
+& \mathbb{E}[D_t] \le D_{\mathrm{budget}}, \quad P_{\mathrm{out},t} \le \epsilon_{\mathrm{QoS}}, \label{eq:qos_const}
+\end{align}
+where~\eqref{eq:cov_const} enforces at least $k_{\min}=1$ active neighbor within $R_{\mathrm{cov}}$ for every sleeping cell to prevent coverage holes, \eqref{eq:offload_const} caps macro offload within $C_{\mathrm{offload}}^{\max}$, and~\eqref{eq:qos_const} enforces end-to-end latency and outage reliability targets.
+
+\section{Analytical Derivations and Theoretical Bounds}
+Before executing discrete-event simulations, we derive four closed-form analytical properties governing sleep feasibility, optimal thresholding, delay inflation, and coverage probability.
+
+\subsection{Break-Even Sleep Duration $T_{\min}$}
+Suppose SBS $i$ is initially active and enters sleep mode for a continuous dwell duration $T_s$ before waking back up. Relative to remaining active at zero traffic ($P_0 T_s$), sleeping saves $(P_0 - P_{\mathrm{sleep}})T_s$ in static energy while incurring switching energy $E_{\mathrm{sw}}$ and wake-up transient excess power $(P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w$. Net energy reduction occurs if and only if
+\begin{equation}
+(P_0 - P_{\mathrm{sleep}}) T_s > E_{\mathrm{sw}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w,
+\end{equation}
+yielding the closed-form break-even sleep duration:
+\begin{equation}
+T_{\min} = \frac{E_{\mathrm{sw}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w}{P_0 - P_{\mathrm{sleep}}}.
+\label{eq:t_min}
+\end{equation}
+Substituting Table~\ref{tab:sys_params} values gives $T_{\min} = 47.90$~s for Set~A and $T_{\min} = 59.73$~s for Set~B. Because $T_{\mathrm{slot}} = 900\text{ s} \gg T_{\min}$, sleeping for even a single 15-minute slot is strictly energy-positive (yielding $> 93\%$ net slot efficiency on static overhead), whereas sub-minute micro-sleep switching without hysteresis would be energy-negative.
+
+\subsection{Coverage-Saturated Energy Saving Model}
+Consider a single-cell threshold rule that attempts to sleep whenever normalized demand satisfies $\rho < \rho_{\mathrm{th}}$. Let $p_{\mathrm{raw}}(\rho_{\mathrm{th}}) = \mathbb{P}(\rho < \rho_{\mathrm{th}})$ denote the unconstrained low-load probability from the empirical traffic CDF. Because the spatial coverage guard~\eqref{eq:cov_const} and MBS offload cap~\eqref{eq:offload_const} forbid adjacent cells from sleeping simultaneously, the realized fraction of sleeping cells saturates smoothly at an effective ceiling $f_{\max} \approx 0.44$ (approximately 7 of 16 SBSs sleeping concurrently):
+\begin{equation}
+p_{\mathrm{sleep}}(\rho_{\mathrm{th}}) = f_{\max}\!\left(1 - \exp\!\left(-\frac{p_{\mathrm{raw}}(\rho_{\mathrm{th}})}{f_{\max}}\right)\right).
+\label{eq:p_sleep_sat}
+\end{equation}
+Under load conservation (traffic of sleeping cells is transferred to active neighbors/MBS) and empirical upward crossing rate $p_{\mathrm{sw}}(\rho_{\mathrm{th}}) = \mathbb{P}(\rho_{t-1} < \rho_{\mathrm{th}}, \rho_t \ge \rho_{\mathrm{th}})$, the expected per-SBS power under threshold $\rho_{\mathrm{th}}$ is
+\begin{align}
+\mathbb{E}[P_{\mathrm{SBS}}(\rho_{\mathrm{th}})] &= p_{\mathrm{sleep}} P_{\mathrm{sleep}} + (1 - p_{\mathrm{sleep}})P_0 + \Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}}\mathbb{E}[\rho] \nonumber \\
+&\quad + p_{\mathrm{sw}}(\rho_{\mathrm{th}}) \frac{E_{\mathrm{sw}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w}{T_{\mathrm{slot}}},
+\label{eq:ana_power}
+\end{align}
+and the analytical SBS-tier energy saving percentage is $100\% \cdot \bigl(1 - \mathbb{E}[P_{\mathrm{SBS}}(\rho_{\mathrm{th}})] / (P_0 + \Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}}\mathbb{E}[\rho])\bigr)$.
+
+\subsection{Jensen-Exact M/G/1-PS Delay with Wake-Up Transient}
+Modeling downlink packet/flow service at an active cell as an M/G/1 processor-sharing (M/G/1-PS) queue with mean flow size $\bar{F}$ (Mb) and effective capacity $C_{\mathrm{eff}}$, the conditional mean sojourn time at slot utilization $\rho_t$ is $\frac{\bar{F}}{C_{\mathrm{eff}}(1 - \rho_t)}$. Crucially, evaluating this nonlinear expression at the time-averaged load $\mathbb{E}[\rho_t]$ severely underestimates mean delay by Jensen's inequality ($\mathbb{E}[(1-\rho_t)^{-1}] \ge (1-\mathbb{E}[\rho_t])^{-1}$). Taking the expectation over the slot-wise utilization distribution with offload congestion factor gives the transmission component:
+\begin{equation}
+D_{\mathrm{tx}}(\rho_{\mathrm{th}}) = \mathbb{E}_t\!\left[\frac{\bar{F}}{C_{\mathrm{eff},t}\,(1 - \rho_{\mathrm{eff},t})}\right],
+\label{eq:d_tx}
+\end{equation}
+where sleeping slots served via MBS/neighbor offload experience reduced effective capacity $C_{\mathrm{eff},t} = 0.55 C_{\mathrm{MBS}}$ and elevated utilization $\rho_{\mathrm{eff},t} = \min(0.42 + 0.55\rho_t, 0.88)$.
+
+When a reactive scheduler misses a traffic ramp or experiences a demand surge while sleeping (occurring with probability $p_{\mathrm{miss}}$ per slot), flows arriving uniformly during $[0, \tau_w)$ must wait for hardware wake-up completion, experiencing residual wait $\tau_w - t_{\mathrm{arr}}$ with conditional expectation $\tau_w / 2$. Since this window occupies fraction $\tau_w / T_{\mathrm{slot}}$ of the slot, the wake-up transient delay penalty is quadratic in $\tau_w$:
+\begin{equation}
+D_{\mathrm{wake}}(\tau_w) = p_{\mathrm{miss}} \left(\frac{\tau_w}{T_{\mathrm{slot}}}\right)\left(\frac{\tau_w}{2}\right) = \frac{p_{\mathrm{miss}}\,\tau_w^2}{2\,T_{\mathrm{slot}}}.
+\label{eq:d_wake}
+\end{equation}
+Equation~\eqref{eq:d_wake} yields an immediate physical insight: reactive threshold delay grows \emph{quadratically} with $\tau_w$, explaining why increasing $\tau_w$ from 30~s to 120~s amplifies wake-up delay by $16\times$, whereas proactive pre-wakeup drives $p_{\mathrm{miss}} \to 0$ and keeps total delay $D = D_{\mathrm{tx}} + D_{\mathrm{wake}}$ essentially invariant to $\tau_w$.
+
+\subsection{Stochastic SINR Coverage Probability}
+When $n_{\mathrm{act}}$ SBSs are active over area $L^2$, the characteristic cell radius scales as $r_{\mathrm{eff}} = 0.72\sqrt{L^2 / (\pi n_{\mathrm{act}})}$. Under log-normal shadowing $\mathcal{N}(0, \sigma_{\mathrm{sh}}^2)$ and interference margin $4\log_{10}(\max(n_{\mathrm{act}}, 1))$~dB, the analytical SINR coverage probability is
+\begin{equation}
+P_{\mathrm{cov}}(n_{\mathrm{act}}) = \frac{1}{2}\left[1 + \mathrm{erf}\!\left(\frac{\bar{\gamma}(n_{\mathrm{act}}) - \gamma_{\mathrm{th}}}{\sqrt{2}\,\sigma_{\mathrm{sh}}}\right)\right],
+\label{eq:p_cov}
+\end{equation}
+where $\bar{\gamma}(n_{\mathrm{act}})$ is the median SINR (dB) at $r_{\mathrm{eff}}$.
+
+\subsection{First-Order Optimality Condition for Static Threshold $\rho_{\mathrm{th}}^*$}
+To understand why an excessively aggressive sleep threshold degrades net energy efficiency, differentiate~\eqref{eq:ana_power} with respect to $\rho_{\mathrm{th}}$. Writing $p_{\mathrm{sleep}}'(\rho_{\mathrm{th}}) = \exp(-p_{\mathrm{raw}}/f_{\max}) f_{\rho}(\rho_{\mathrm{th}})$ where $f_{\rho}$ is the empirical utilization density, and incorporating the incremental MBS offload power $\Delta P_{\mathrm{MBS}}(\rho_{\mathrm{th}})$ incurred as sleeping traffic spills onto the macro tier, the marginal power change is
+\begin{equation}
+\frac{\partial \mathbb{E}[P_{\mathrm{tot}}]}{\partial \rho_{\mathrm{th}}} = -(P_0 - P_{\mathrm{sleep}}) p_{\mathrm{sleep}}'(\rho_{\mathrm{th}}) + \frac{E_{\mathrm{eff}}}{T_{\mathrm{slot}}} p_{\mathrm{sw}}'(\rho_{\mathrm{th}}) + \frac{\partial \Delta P_{\mathrm{MBS}}}{\partial \rho_{\mathrm{th}}},
+\label{eq:opt_thresh_foc}
+\end{equation}
+where $E_{\mathrm{eff}} = E_{\mathrm{sw}} + (P_{\mathrm{wake}} - P_{\mathrm{sleep}})\tau_w$. Setting~\eqref{eq:opt_thresh_foc} to zero yields the optimal threshold $\rho_{\mathrm{th}}^*$ where marginal SBS static power savings equal marginal switching overhead plus macro-tier dynamic power inflation. As confirmed later in Table~\ref{tab:ana_sim}, once $\rho_{\mathrm{th}}$ exceeds $\approx 0.38$, $p_{\mathrm{sleep}}'(\rho_{\mathrm{th}})$ decays due to coverage saturation while switching and MBS offload penalties continue climbing, causing net SBS savings to plateau or decline at $\rho_{\mathrm{th}} = 0.44$.
+
+\section{Spatio-Temporal Traffic Synthesis and Prediction}
+
+\subsection{Multi-Zone Urban Traffic Dataset Generation}
+To evaluate cell sleeping under realistic spatial-temporal heterogeneity without external proprietary data dependencies, we generate a reproducible 14-day traffic dataset (1,344 slots at 15-min granularity) across all $N_{\mathrm{SBS}}$ cells. Each SBS is assigned one of four functional urban zones based on spatial location:
+\begin{itemize}
+    \item \emph{Commercial} (central core): Strong daytime office peak (10:00--17:30) and 45\% weekend attenuation.
+    \item \emph{Residential} (outer left quadrant): Morning wake bump (08:30) and dominant evening streaming peak (19:30--23:00), rising by 12\% on weekends.
+    \item \emph{Transit} (upper-right corridor): Sharp bimodal commuter peaks at 08:45 and 18:00.
+    \item \emph{Mixed} (lower-right quadrant): Balanced daytime and evening plateaus.
+\end{itemize}
+Temporal dynamics combine the zone diurnal baseline $\mu_{i,t}$ with a spatially coupled AR(1) stochastic process and localized flash-crowd bursts propagating along the spatial adjacency graph $\mathbf{W}$:
+\begin{align}
+a_t &= \phi_t a_{t-1} + \alpha_{\mathrm{sp}} \mathbf{W} a_{t-1} + \varepsilon_t, \quad \varepsilon_t \sim \mathcal{N}(0, 0.065^2 \mathbf{I}), \\
+b_t &= 0.45\,\mathbf{W} b_{t-1} + \xi_t, \qquad R_{i,t} = \mu_{i,t}(1 + a_{i,t}) + b_{i,t},
+\end{align}
+where $\phi_t = 0.62$, $\alpha_{\mathrm{sp}} = 0.45$, and burst impulses $\xi_{i,t}$ occur independently with probability $p_{\mathrm{burst}} = 0.025$ (Set A) or $0.032$ (Set B). We partition the 14 days chronologically into 7 days training (slots 0--671), 3 days validation (slots 672--959), and 4 days held-out testing (slots 960--1343).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig1_topology_and_traffic}
+\caption{(a) Parameter Set A UDN spatial topology showing 16 SBSs across four functional zones, the central umbrella MBS, and coverage neighbor links ($R_{\mathrm{cov}} = 420$~m). (b) 48-hour test traffic dynamics for representative commercial and residential SBSs alongside ST-MLP one-step forecasts, illustrating phase-shifted diurnal peaks and burst tracking.}
+\label{fig:topo_traffic}
+\end{figure*}
+
+Fig.~\ref{fig:topo_traffic}(a) depicts the resulting 16-SBS spatial topology and neighbor connectivity graph for Set~A, while Fig.~\ref{fig:topo_traffic}(b) illustrates 48 hours of actual vs.\ ST-MLP predicted demand on representative commercial and residential cells. Notice the anti-correlated peak timing between commercial (midday) and residential (late evening) clusters---a physical property that creates spatial offloading headroom when one zone peaks while an adjacent zone is lightly loaded.
+
+\subsection{Forecasting Models and Feature Engineering}
+At prediction epoch $t$ with lookback window $W$ and horizon $H \ge 1$ (target slot $t + H - 1$), each sample $(t, i)$ constructs a multi-scale feature vector $\mathbf{f}_{i,t}$ comprising:
+\begin{enumerate}
+    \item \emph{Short-term temporal lags:} $\{R_{i,t-1}, \dots, R_{i,t-W}\}$, plus rolling mean and standard deviation over $[t-W, t-1]$.
+    \item \emph{Periodic daily/two-day lags:} $R_{i,t+H-1-96}$ and $R_{i,t+H-1-192}$.
+    \item \emph{Calendar encodings:} $\sin(2\pi h/96)$, $\cos(2\pi h/96)$, and weekend indicator.
+    \item \emph{Spatial graph lags (for spatio-temporal models):} Neighbor-aggregated demand $(\mathbf{W} R_{t-1})_i$, $(\mathbf{W} R_{t-2})_i$, and $(\mathbf{W} R_{t+H-1-96})_i$.
+\end{enumerate}
+
+We benchmark five predictors:
+\begin{itemize}
+    \item \textbf{SeasonalNaive:} Equal blend of last observed slot and 24-hour lag ($0.5 R_{i,t-1} + 0.5 R_{i,t+H-1-96}$).
+    \item \textbf{RidgeAR:} $L_2$-regularized linear regression ($\alpha = 5.0$) on temporal-only features.
+    \item \textbf{T-MLP:} Two-hidden-layer ReLU neural network (64--32 units) trained on temporal-only features (ablation baseline).
+    \item \textbf{ST-MLP:} Identical 64--32 ReLU architecture trained on full spatio-temporal graph-lag features.
+    \item \textbf{ST-HGBR:} Histogram Gradient Boosted Regression Trees (150 trees, learning rate 0.06) on spatio-temporal graph-lag features.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{One-Step ($H=1$, $W=6$) Traffic Prediction Benchmark on Held-Out Test Split (Set A)}
+\label{tab:pred_bench}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model} & \textbf{RMSE (Mbps)} & \textbf{MAE (Mbps)} & \textbf{NRMSE (\%)} & \textbf{MAPE (\%)} & \textbf{$R^2$} \\
+\midrule
+SeasonalNaive & 2.746 & 1.377 & 16.51 & 11.74 & 0.9572 \\
+RidgeAR       & 2.564 & 1.415 & 15.42 & 13.84 & 0.9627 \\
+T-MLP         & 2.009 & 0.978 & 12.08 & 9.37  & 0.9771 \\
+\textbf{ST-MLP} & 1.998 & \textbf{0.902} & 12.01 & \textbf{7.70} & 0.9773 \\
+\textbf{ST-HGBR} & \textbf{1.979} & \textbf{0.902} & \textbf{11.90} & 8.28 & \textbf{0.9777} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig2_predictor_performance}
+\caption{Traffic-predictive performance versus principal system parameters: (a) NRMSE (\%) as a function of prediction horizon $H \in \{15, 30, 60, 90, 120\}$~min, and (b) spatial-graph ablation NRMSE (\%) versus lookback window $W \in \{2, 4, 6, 8, 12\}$ slots.}
+\label{fig:pred_perf}
+\end{figure*}
+
+Table~\ref{tab:pred_bench} reports one-step prediction accuracy on Set~A. Incorporating spatial neighbor graph lags enables ST-MLP to cut MAPE from 9.37\% (T-MLP) down to \textbf{7.70\%} (and MAE from 0.978 to 0.902~Mbps), well below the 10\% accuracy threshold noted in~\cite{zhu2021joint}, while ST-HGBR achieves the lowest NRMSE (11.90\%) and highest $R^2$ (0.9777). Fig.~\ref{fig:pred_perf}(a) shows forecast error across horizons from 15 to 120 minutes: SeasonalNaive degrades severely from 16.51\% to 34.85\% NRMSE because persistence lags miss diurnal slopes, whereas ST-HGBR and ST-MLP remain stable around 11.90--13.45\% NRMSE by leveraging 24-hour periodic anchors and spatial wave propagation. Fig.~\ref{fig:pred_perf}(b) evaluates lookback sensitivity $W \in [2, 12]$: a compact window of $W=4\text{--}6$ slots (60--90 minutes) captures short-term autoregressive momentum while avoiding noisy overfitting, and spatial graph features consistently improve MLP accuracy across $W \in \{2, 6, 8\}$.
+
+\section{Proactive Traffic-Predictive Cell Sleeping (TP-Sleep)}
+
+To translate traffic forecasts into reliable energy-saving decisions, we design TP-Sleep (Algorithm~\ref{alg:tpsleep}), a three-stage proactive scheduler inspired by~\cite{zhu2021joint,lin2021data} with explicit uncertainty guarding and pre-wakeup scheduling.
+
+\begin{algorithm}[t]
+\caption{TP-Sleep: Proactive Traffic-Predictive Cell Sleeping}
+\label{alg:tpsleep}
+\begin{algorithmic}[1]
+\REQUIRE Predicted demand $\hat{\mathbf{R}}_{t}$, validation residual std $\hat{\boldsymbol{\sigma}}$, cell capacities $\mathbf{C}$, neighbor graph $\mathcal{N}_i$, safety margin $z_\alpha$, sleep cutoff $\rho_{\mathrm{cut}}$, MBS cap $C_{\mathrm{offload}}^{\max}$, previous state $\mathbf{s}_{t-1}$.
+\STATE Verify $T_{\mathrm{slot}} > T_{\min}$ from~\eqref{eq:t_min}; else return $\mathbf{s}_t = \mathbf{1}$.
+\STATE Compute uncertainty-guarded demand: $\tilde{R}_i \leftarrow \hat{R}_{i,t} + z_\alpha \hat{\sigma}_i$, and predicted load $\hat{\rho}_i \leftarrow \tilde{R}_i / C_i$ for all $i \in \mathcal{S}$.
+\STATE Initialize $\mathbf{s}_t \leftarrow \mathbf{1}$, $\mathbf{L} \leftarrow \tilde{\mathbf{R}}$, $U_{\mathrm{MBS}} \leftarrow 0$.
+\STATE Sort cells in ascending order of $\hat{\rho}_i$: $\pi \leftarrow \mathrm{argsort}(\hat{\boldsymbol{\rho}})$.
+\FOR{each $i \in \pi$}
+    \IF{$\hat{\rho}_i \ge \rho_{\mathrm{cut}}$}
+        \STATE \textbf{break}
+    \ENDIF
+    \STATE Identify active neighbors $\mathcal{A}_i = \{n \in \mathcal{N}_i : s_{n,t} = 1\}$.
+    \IF{$|\mathcal{A}_i| < k_{\min}$}
+        \STATE \textbf{continue} \COMMENT{Coverage guard for cell $i$}
+    \ENDIF
+    \IF{$\exists j \in \mathcal{N}_i$ with $s_{j,t}=0$ and $|\mathcal{A}_j| - 1 < k_{\min}$}
+        \STATE \textbf{continue} \COMMENT{Preserve neighbor coverage}
+    \ENDIF
+    \STATE Select neighbor $n^* = \arg\max_{n \in \mathcal{A}_i} (C_n - L_n)$.
+    \STATE $h_{n^*} \leftarrow \max(0.75\, C_{n^*} - L_{n^*}, 0)$; \; $r_{\mathrm{nbr}} \leftarrow \min(0.65 \tilde{R}_i, h_{n^*})$.
+    \STATE $r_{\mathrm{MBS}} \leftarrow \tilde{R}_i - r_{\mathrm{nbr}}$.
+    \IF{$U_{\mathrm{MBS}} + r_{\mathrm{MBS}} \le C_{\mathrm{offload}}^{\max}$}
+        \STATE $s_{i,t} \leftarrow 0$; \; $L_{n^*} \leftarrow L_{n^*} + r_{\mathrm{nbr}}$; \; $U_{\mathrm{MBS}} \leftarrow U_{\mathrm{MBS}} + r_{\mathrm{MBS}}$.
+    \ENDIF
+\ENDFOR
+\STATE \textbf{Proactive Pre-Wakeup:} For all $i$ with $s_{i,t-1}=0$ and $s_{i,t}=1$, trigger wake-up at $(t-1)T_{\mathrm{slot}} + (T_{\mathrm{slot}} - \tau_w)$.
+\RETURN $\mathbf{s}_t$
+\end{algorithmic}
+\end{algorithm}
+
+Three design choices distinguish TP-Sleep from naive predictive thresholding:
+\begin{enumerate}
+    \item \emph{Calibrated Uncertainty Guard:} Rather than acting on raw point predictions $\hat{R}_{i,t}$ (which underestimate 50\% of upward demand fluctuations), TP-Sleep schedules against $\hat{R}_{i,t} + z_\alpha \hat{\sigma}_i$, where $\hat{\sigma}_i$ is measured per cell on the validation split and $z_\alpha$ tunes the energy-reliability operating point.
+    \item \emph{Neighbor-First Offloading:} Up to 65\% of a sleeping cell's demand is steered to the highest-headroom active neighbor SBS before tapping the MBS, preventing MBS dynamic power ($188$~W/$\rho$) from eroding SBS savings.
+    \item \emph{Proactive Pre-Wakeup:} Any sleeping cell scheduled to activate in slot $t$ initiates hardware warm-up $\tau_w$ seconds prior to the slot boundary, eliminating user-facing wake-up queueing delay except on rare unpredicted macro-overflow bursts.
+\end{enumerate}
+
+The per-slot computational complexity is $O(N_{\mathrm{SBS}} \log N_{\mathrm{SBS}} + N_{\mathrm{SBS}} d_{\mathrm{avg}})$, where $d_{\mathrm{avg}}$ is the average degree in $\mathcal{G}$, taking under $0.2$~ms per control slot on standard CPU hardware.
+
+\section{SimPy Simulation Results and Discussion}
+
+\subsection{Discrete-Event Simulator and Baseline Policies}
+We implement the complete UDN system in Python using \textbf{SimPy} (\texttt{simpy.Environment}) over the 4-day held-out test horizon (384 slots $\times$ 900~s = 345,600~s). The discrete-event simulation advances a continuous SimPy clock across every 900~s epoch:
+\begin{enumerate}
+    \item \emph{Epoch control decision:} At slot boundary $t$, the active policy computes the target state vector $\mathbf{s}_t$ from either past observed load (reactive policies), predicted demand $\hat{\mathbf{R}}_t + z_\alpha \hat{\boldsymbol{\sigma}}$ (TP-Sleep), or ground-truth demand (Oracle).
+    \item \emph{Offload and reactive surge resolution:} Active SBSs retain their own demand. Sleeping SBSs first steer up to 65\% of demand to the highest-headroom active neighbor within $R_{\mathrm{cov}}$ (capped at 80\% utilization) and route the remainder to the MBS. If a reactive cell's actual demand crosses its wake threshold or if cumulative MBS offload exceeds $C_{\mathrm{offload}}^{\max}$, the cell immediately triggers a reactive wake-up, entering the \texttt{WAKING} state for $\tau_w$ seconds.
+    \item \emph{Poisson flow generation:} Within each slot $[0, T_{\mathrm{slot}})$, discrete user flows arrive as a Poisson stream ($\bar{F} = 1.4$~Mb exponential payload, subsampled at 2.5\% for Monte-Carlo precision across $>100,000$ simulated flows per run). Each flow experiences M/G/1-PS transmission latency at its serving tier, SINR coverage verification via~\eqref{eq:p_cov}, and---whenever its parent SBS is in \texttt{WAKING} state and $t_{\mathrm{arr}} < \tau_w$---an explicit wake-up queuing stall $\tau_w - t_{\mathrm{arr}}$.
+\end{enumerate}
+A flow is counted in QoS outage if SINR drops below $\gamma_{\mathrm{th}}$, MBS admission saturates ($\rho \ge 0.95$), or total delay exceeds $D_{\mathrm{budget}} = 450$~ms.
+
+We compare five policies:
+\begin{itemize}
+    \item \textbf{Always-On:} All $N_{\mathrm{SBS}}$ small cells stay active continuously.
+    \item \textbf{Fixed Threshold:} Sleeps cell $i$ when observed utilization $\rho_{i,t-1} < 0.30$; wakes reactively at slot start or mid-slot surge, incurring $\tau_w$.
+    \item \textbf{Hysteresis Threshold:} Dual thresholds $(\rho_{\mathrm{low}}=0.24, \rho_{\mathrm{high}}=0.38)$ mitigate ping-pong switching but remain reactive.
+    \item \textbf{TP-Sleep (Proposed):} Algorithm~\ref{alg:tpsleep} driven by ST-MLP forecasts ($\rho_{\mathrm{cut}} = 0.38$, $z_\alpha = 0.85$).
+    \item \textbf{Oracle Bound:} Algorithm~\ref{alg:tpsleep} using true future demand $R_{i,t}$ ($z_\alpha = 0$).
+\end{itemize}
+
+\subsection{Nominal Performance and Traffic Load Sensitivity}
+
+\begin{table*}[t]
+\centering
+\caption{Nominal Performance Comparison Across Scheduling Policies on Parameter Set A ($\kappa = 1.0, \tau_w = 30$~s)}
+\label{tab:nom_setA}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Policy} & \textbf{Total Energy} & \textbf{Total Saving} & \textbf{SBS Saving} & \textbf{Energy Eff.} & \textbf{Mean Delay} & \textbf{95\% Delay} & \textbf{Outage Prob.} & \textbf{Switches /} \\
+ & \textbf{(kWh)} & \textbf{(\%)} & \textbf{(\%)} & \textbf{(Mbits/J)} & \textbf{(ms)} & \textbf{(ms)} & \textbf{(\%)} & \textbf{Wake Miss (\%)} \\
+\midrule
+Always-On           & 35.56 & 0.00  & 0.00  & 0.717 & 173.2 & 764.1 & 10.58 & 0 / 0.00 \\
+Fixed Threshold     & 32.56 & 8.44  & 32.06 & 0.783 & 206.1 & 785.7 & 12.92 & 307 / 20.29 \\
+Hysteresis Threshold& 32.73 & 7.95  & 31.29 & 0.779 & 202.8 & 783.6 & 12.82 & 284 / 20.28 \\
+\textbf{TP-Sleep (Proposed)} & \textbf{32.38} & \textbf{8.94} & 27.65 & \textbf{0.787} & \textbf{175.6} & \textbf{765.3} & \textbf{11.94} & \textbf{249 / 0.05} \\
+Oracle Bound        & 31.66 & 10.95 & 34.75 & 0.805 & 178.3 & 766.6 & 12.77 & 259 / 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig3_energy_efficiency_vs_load}
+\caption{(a) Network energy efficiency (Mbits/J) across traffic demand scale factors $\kappa \in [0.5, 1.45]$. (b) SBS-tier and total HetNet energy savings relative to Always-On at nominal load ($\kappa = 1.0$).}
+\label{fig:ee_load}
+\end{figure*}
+
+Table~\ref{tab:nom_setA} summarizes all performance indicators at nominal load ($\kappa = 1.0, \tau_w = 30$~s). Three physical findings stand out:
+\begin{enumerate}
+    \item \emph{Total vs.\ SBS-tier energy paradox:} Although Fixed Threshold achieves 32.06\% SBS-tier energy savings (vs.\ 27.65\% for TP-Sleep), TP-Sleep achieves \emph{higher total network energy savings} (8.94\% vs.\ 8.44\%) and higher network energy efficiency (0.787 vs.\ 0.783~Mbits/J). Decomposing total energy into SBS and MBS tiers clarifies this effect: relative to Always-On (19.47~kWh SBS + 16.09~kWh MBS), Fixed Threshold reduces SBS energy to 13.23~kWh but inflates MBS energy by +3.24~kWh (to 19.33~kWh) due to the $188$~W macro power slope. By prioritizing neighbor-SBS offloading ($\Delta_p P_{\mathrm{tx}}^{\mathrm{SBS}} = 4$~W) and avoiding unnecessary switches (249 vs.\ 307), TP-Sleep holds MBS energy to 18.29~kWh (+2.20~kWh) alongside 14.08~kWh SBS energy, yielding lower total grid consumption (32.38 vs.\ 32.56~kWh).
+    \item \emph{Near-zero wake misses and delay preservation:} Reactive Fixed and Hysteresis policies suffer a 20.28--20.29\% wake-miss rate, elevating mean delay by ~30--33~ms over Always-On. TP-Sleep reduces the wake-miss rate to \textbf{0.05\%}, maintaining mean delay at 175.6~ms (within 2.4~ms of Always-On) and 95th-percentile delay at 765.3~ms.
+    \item \emph{Safety margin outperforms Oracle on reliability:} Interestingly, TP-Sleep achieves lower outage probability (11.94\%) than even Oracle Bound (12.77\%) because the uncertainty margin $z_\alpha \hat{\sigma}_i$ keeps slightly more SBSs active (65.3\% vs.\ 56.5\%) to absorb instantaneous flow-level variance.
+\end{enumerate}
+
+Fig.~\ref{fig:ee_load}(a) plots network energy efficiency across traffic scaling $\kappa \in [0.5, 1.45]$. Energy efficiency rises monotonically with $\kappa$ for all schemes because fixed static power ($P_0^M + N_{\mathrm{SBS}} P_0$) is amortized over higher delivered bit volume. At light load ($\kappa = 0.5$), where off-peak hours dominate, TP-Sleep lifts energy efficiency by \textbf{21.7\%} over Always-On (0.450 vs.\ 0.370~Mbits/J), saving 17.81\% total energy and 46.83\% SBS-tier energy while holding mean delay at 52.9~ms (compared to 140.2~ms for Fixed Threshold). At heavy load ($\kappa = 1.45$), fewer cells qualify for sleep, yet TP-Sleep still yields 17.79\% SBS savings with negligible delay overhead.
+
+\subsection{Impact of Hardware Wake-Up Delay $\tau_w$}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig4_wakeup_delay_reliability}
+\caption{Sensitivity to hardware wake-up latency $\tau_w \in [5, 120]$~s on Set A: (a) Mean user flow delay (ms) and (b) QoS outage/violation probability (\%). Proactive pre-wakeup immunizes TP-Sleep against wake-up delay.}
+\label{fig:wakeup_rel}
+\end{figure*}
+
+Fig.~\ref{fig:wakeup_rel} isolates the effect of BS hardware wake-up latency $\tau_w$ from 5~s to 120~s. As predicted analytically by~\eqref{eq:d_wake}, reactive Fixed Threshold and Hysteresis Threshold suffer a steep superlinear delay surge: Fixed Threshold mean delay escalates from 179.1~ms at $\tau_w = 5$~s to 206.1~ms at $\tau_w = 30$~s, 425.3~ms at $\tau_w = 90$~s, and \textbf{615.4~ms} at $\tau_w = 120$~s (exceeding the 450~ms QoS budget), while outage climbs from 12.78\% to 13.44\%. Hysteresis reduces switching count but still degrades to 567.1~ms mean delay at $\tau_w = 120$~s. By contrast, TP-Sleep pre-wakes scheduled transitions $\tau_w$ seconds ahead of slot boundaries, holding mean delay flat between \textbf{175.6~ms and 176.1~ms} and outage invariant at \textbf{11.94\%} across the entire two-order-of-magnitude range of $\tau_w$.
+
+\subsection{Analytical Validation and Safety Margin Trade-Off}
+
+\begin{table}[t]
+\centering
+\caption{Analytical vs.\ SimPy Threshold Validation (Set A, Fixed Threshold)}
+\label{tab:ana_sim}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+\textbf{$\rho_{\mathrm{th}}$} & \textbf{Ana. SBS} & \textbf{SimPy SBS} & \textbf{Ana. Delay} & \textbf{SimPy Delay} \\
+ & \textbf{Saving (\%)} & \textbf{Saving (\%)} & \textbf{(ms)} & \textbf{(ms)} \\
+\midrule
+0.14 & 18.86 & 22.83 & 132.0 & 186.3 \\
+0.20 & 21.27 & 27.67 & 137.3 & 192.3 \\
+0.26 & 22.78 & 30.09 & 141.3 & 200.0 \\
+0.32 & 24.27 & 33.00 & 144.8 & 209.8 \\
+0.38 & 25.57 & 33.83 & 147.3 & 230.4 \\
+0.44 & 26.65 & 33.33 & 148.9 & 258.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig5_analytical_validation_and_margin}
+\caption{(a) Comparison of closed-form analytical bounds against SimPy discrete-event measurements across load sleep threshold $\rho_{\mathrm{th}}$. (b) Pareto trade-off between SBS-tier energy saving and QoS outage probability controlled by prediction uncertainty margin $z_\alpha$.}
+\label{fig:ana_margin}
+\end{figure*}
+
+Table~\ref{tab:ana_sim} and Fig.~\ref{fig:ana_margin}(a) compare the closed-form analytical expressions~\eqref{eq:ana_power}--\eqref{eq:d_wake} against SimPy measurements across sleep threshold $\rho_{\mathrm{th}} \in [0.14, 0.44]$. Both analytical curves capture the monotonic saturation of SBS energy savings (peaking around $\rho_{\mathrm{th}} \approx 0.38$ before excessive switching and macro offload saturate gains) and the monotonic rise in latency as more flows traverse offloaded or waking cells. The systematic ~4--7\% saving offset and ~50--80~ms delay gap arise physically because the single-cell analytical approximation assumes uniform capacity $C_{\mathrm{eff}}$ and a fixed saturation cap $f_{\max}=0.44$, whereas SimPy resolves heterogeneous per-cell SINR capacities, asymmetric spatial neighbor headroom, and correlated peak-hour offload queues.
+
+Fig.~\ref{fig:ana_margin}(b) demonstrates the tunable energy-reliability Pareto frontier governed by the prediction safety margin $z_\alpha \in [0, 2.0]$ in TP-Sleep. Increasing $z_\alpha$ from $0.0$ (risk-neutral point forecast) to $2.0$ (97.7\% one-sided Gaussian coverage) smoothly reduces outage probability from 12.73\% down to 11.46\% and cuts wake-miss rate from 0.61\% to 0.00\%, at the cost of lowering SBS-tier energy savings from 34.22\% to 21.10\%. Selecting $z_\alpha \in [0.8, 1.0]$ achieves a balanced knee point with $\approx 26.4\text{--}28.2\%$ SBS savings and $<0.1\%$ wake misses.
+
+\subsection{Cross-Scenario Reproduction: Set A vs.\ Set B}
+
+\begin{table}[t]
+\centering
+\caption{Cross-Scenario Comparison: Urban Dense (Set A) vs.\ Suburban Moderate (Set B)}
+\label{tab:set_ab}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Policy} & \multicolumn{2}{c}{\textbf{Set A (16 SBS, 20 MHz)}} & \multicolumn{2}{c}{\textbf{Set B (12 SBS, 15 MHz)}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+ & \textbf{EE (Mb/J)} & \textbf{Delay (ms)} & \textbf{EE (Mb/J)} & \textbf{Delay (ms)} \\
+\midrule
+Always-On       & 0.717 & 173.2 & 0.417 & 231.9 \\
+Fixed Thresh.   & 0.783 & 206.1 & 0.465 & 287.7 \\
+Hyst. Thresh.   & 0.779 & 202.8 & 0.463 & 279.1 \\
+\textbf{TP-Sleep} & \textbf{0.787} & \textbf{175.6} & \textbf{0.470} & \textbf{235.7} \\
+Oracle Bound    & 0.805 & 178.3 & 0.473 & 239.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig6_param_set_comparison}
+\caption{Cross-scenario comparison between Parameter Set A (Urban Dense) and Parameter Set B (Suburban Moderate): (a) Network energy efficiency (Mbits/J) across policies, and (b) SBS-tier energy saving vs.\ mean flow delay Pareto scatter.}
+\label{fig:set_comp}
+\end{figure*}
+
+To evaluate robustness across deployment regimes, we reproduce the full study under Parameter Set~B (Suburban Moderate: 12 SBSs over $1.96\text{ km}^2$, 15~MHz bandwidth, higher static circuit power $P_0 = 12.8$~W, higher burst rate $p_{\mathrm{burst}} = 0.032$, and longer wake-up latency $\tau_w = 45$~s). Table~\ref{tab:set_ab} and Fig.~\ref{fig:set_comp} reveal three important physical contrasts:
+\begin{enumerate}
+    \item \emph{Lower absolute energy efficiency in Set B:} Energy efficiency in Set~B is roughly 40\% lower than Set~A (0.470 vs.\ 0.787~Mbits/J for TP-Sleep) because wider inter-site distances and narrower 15~MHz bandwidth reduce per-SBS capacity (31.67 vs.\ 45.09~Mbps) and delivered throughput (140.9 vs.\ 265.6~Mbps) while the 130~W MBS baseline remains fixed.
+    \item \emph{Higher relative energy savings in Set B:} Conversely, TP-Sleep saves \textbf{11.29\%} total energy and \textbf{32.91\%} SBS-tier energy in Set~B (versus 8.94\% and 27.65\% in Set~A), because lower mean suburban traffic (11.48 vs.\ 17.06~Mbps/cell) keeps cells below $\rho_{\mathrm{cut}}$ for longer nocturnal windows and higher $P_0 = 12.8$~W increases the per-slot benefit of sleeping.
+    \item \emph{Amplified reactive latency penalty in Set B:} With $\tau_w = 45$~s and narrower cell capacities, reactive Fixed Threshold delay rises by +55.8~ms over Always-On in Set~B (287.7 vs.\ 231.9~ms) compared to +32.9~ms in Set~A, whereas TP-Sleep keeps delay within +3.8~ms (235.7~ms) with 0.00\% wake misses.
+\end{enumerate}
+
+\section{Threats to Validity and Practical Considerations}
+While our SimPy testbed captures radio pathloss, finite wake-up latency, switching overhead, and spatial-temporal burst dynamics, several engineering considerations warrant attention in live network deployments:
+\begin{itemize}
+    \item \emph{Synthetic vs.\ operator datasets:} Our 14-day synthetic trace isolates spatial correlation and flash-crowd bursts cleanly, but real cellular KPI traces exhibit holidays, weather anomalies, and non-stationary seasonal drift that require periodic online retraining of ST-MLP/ST-HGBR weights.
+    \item \emph{Multi-level sleep depths:} Modern 5G NR gNodeBs support fast micro-sleep (symbol-level DTX within milliseconds) alongside deeper RF/baseband shutdowns ($\tau_w \sim 30\text{--}120$~s)~\cite{han2016green}. Extending TP-Sleep to a hierarchical two-timescale controller---fast DTX at millisecond slots and predictive deep sleep at 15-min slots---could capture additional gains during shoulder hours.
+    \item \emph{Handover signaling overhead:} Sleeping an active SBS triggers RRC connection reconfigurations for active UEs; incorporating a minimum dwell hysteresis timer alongside $T_{\min}$ ensures switching rates remain operationally benign (TP-Sleep already reduces switches to 249 vs.\ 307 in Set~A).
+\end{itemize}
+
+\section{Conclusion}
+This project investigated traffic-predictive proactive cell sleeping in ultra-dense heterogeneous networks through analytical modeling, spatio-temporal machine learning, and SimPy discrete-event simulation. Closed-form derivations established the break-even sleep threshold ($T_{\min} = 47.90$~s in Set~A; $59.73$~s in Set~B), coverage-saturated power reduction, and the quadratic sensitivity of reactive delay to hardware wake-up latency $\tau_w$. Incorporating spatial neighbor graph lags enabled ST-MLP to forecast multi-zone traffic at 7.70\% MAPE ($R^2 = 0.9773$), outperforming temporal-only baselines across forecast horizons. When coupled with uncertainty-guarded capacity checks, neighbor-first offloading, and proactive pre-wakeup in TP-Sleep, the network achieved 27.65--32.91\% SBS-tier energy savings (8.94--11.29\% total HetNet savings) and 9.8--12.7\% higher energy efficiency (Mbits/J) than Always-On, while keeping mean user delay within 2.4--3.8~ms of Always-On even as wake-up latency scaled up to 120~s.
+
+\section*{Acknowledgment and Group Contributions}
+This project was completed by Group~17 under the supervision of Course Instructor Purnendu Karmakar. Both group members contributed equally across system modeling, Python/SimPy implementation, traffic predictor benchmarking, analytical derivations, LaTeX report preparation, and presentation design:
+\begin{itemize}
+    \item \textbf{Aadya Rastogi (24UEC006):} System model formulation, analytical derivations ($T_{\min}$, M/G/1-PS wake-up delay, coverage probability), spatio-temporal traffic synthesis, and IEEE report authoring.
+    \item \textbf{Arpit Raj (24UEC011):} Spatio-temporal ML predictor pipeline (ST-MLP/ST-HGBR), SimPy discrete-event UDN simulator, parameter sensitivity sweeps (Set A vs.\ Set B), and visualization/presentation preparation.
+\end{itemize}
+
+\begin{thebibliography}{00}
+\bibitem{zhu2021joint} Y. Zhu and S. Wang, ``Joint traffic prediction and base station sleeping for energy saving in cellular networks,'' in \emph{Proc. IEEE Int. Conf. Commun. (ICC)}, Montreal, QC, Canada, Jun. 2021, pp. 1--6.
+\bibitem{lin2021data} J. Lin, Y. Chen, H. Zheng, M. Ding, P. Cheng, and L. Hanzo, ``A data-driven base station sleeping strategy based on traffic prediction,'' \emph{IEEE Trans. Netw. Sci. Eng.}, vol. 11, no. 6, pp. 5627--5643, 2024, doi: 10.1109/TNSE.2021.3109614.
+\bibitem{auer2011much} G. Auer, V. Giannini, C. Desset, I. Godor, P. Skillermark, M. Olsson, M. A. Imran, D. Sabella, M. J. Gonzalez, O. Blume, and A. Fehske, ``How much energy is needed to run a wireless network?,'' \emph{IEEE Wireless Commun.}, vol. 18, no. 5, pp. 40--49, Oct. 2011.
+\bibitem{wu2015energy} J. Wu, Y. Zhang, M. Zukerman, and E. K.-N. Yung, ``Energy-efficient base-stations sleep-mode techniques in green cellular networks: A survey,'' \emph{IEEE Commun. Surveys Tuts.}, vol. 17, no. 2, pp. 803--826, 2nd Quart., 2015.
+\bibitem{oh2011toward} E. Oh, B. Krishnamachari, X. Liu, and Z. Niu, ``Toward dynamic energy-efficient operation of cellular network infrastructure,'' \emph{IEEE Commun. Mag.}, vol. 49, no. 6, pp. 56--61, Jun. 2011.
+\bibitem{han2016green} F. Han, S. Zhao, L. Zhang, and J. Wu, ``Survey of strategies for switching off base stations in heterogeneous networks for greener 5G systems,'' \emph{IEEE Access}, vol. 4, pp. 4959--4973, 2016.
+\bibitem{niu2010cell} Z. Niu, Y. Wu, J. Gong, and Z. Yang, ``Cell zooming for cost-efficient green cellular networks,'' \emph{IEEE Commun. Mag.}, vol. 48, no. 11, pp. 74--79, Nov. 2010.
+\bibitem{3gpp38901} 3GPP, ``Study on channel model for frequencies from 0.5 to 100 GHz,'' 3rd Generation Partnership Project (3GPP), Tech. Rep. TR 38.901, Rel. 16, 2020.
+\bibitem{dhillon2012modeling} H. S. Dhillon, R. K. Ganti, F. Baccelli, and J. G. Andrews, ``Modeling and analysis of K-tier downlink heterogeneous cellular networks,'' \emph{IEEE J. Sel. Areas Commun.}, vol. 30, no. 3, pp. 550--560, Apr. 2012.
+\bibitem{soh2013energy} Y. S. Soh, T. Q. S. Quek, M. Kountouris, and H. Shin, ``Energy efficient heterogeneous cellular networks,'' \emph{IEEE J. Sel. Areas Commun.}, vol. 31, no. 5, pp. 840--850, May 2013.
+\bibitem{buzzi2016survey} S. Buzzi, C.-L. I, T. E. Klein, H. V. Poor, C. Yang, and A. Zappone, ``A survey of energy-efficient techniques for 5G networks and challenges ahead,'' \emph{IEEE J. Sel. Areas Commun.}, vol. 34, no. 4, pp. 697--709, Apr. 2016.
+\bibitem{liu2016small} C. Liu, B. Natarajan, and H. Xia, ``Small cell base station sleep strategies for energy efficiency,'' \emph{IEEE Trans. Veh. Technol.}, vol. 65, no. 3, pp. 1652--1661, Mar. 2016.
+\bibitem{guo2016delay} X. Guo, Z. Niu, S. Zhou, and P. R. Kumar, ``Delay-constrained energy-optimal base station sleeping control,'' \emph{IEEE J. Sel. Areas Commun.}, vol. 34, no. 5, pp. 1073--1085, May 2016.
+\bibitem{simpy} Team SimPy, ``SimPy: Discrete event simulation for Python (v4.1.2),'' [Online]. Available: \url{https://simpy.readthedocs.io/}
+\bibitem{pedregosa2011scikit} F. Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}

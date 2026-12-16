@@ -1,0 +1,13 @@
+sbs_id,x_m,y_m,zone
+sbs_00,212.34,193.55,residential
+sbs_01,532.3,221.83,residential
+sbs_02,867.03,149.42,mixed
+sbs_03,1194.72,249.85,mixed
+sbs_04,159.39,734.82,residential
+sbs_05,502.23,669.31,commercial
+sbs_06,817.57,656.8,commercial
+sbs_07,1227.47,752.5,transit
+sbs_08,171.8,1183.63,residential
+sbs_09,488.07,1250.23,residential
+sbs_10,844.83,1250.93,transit
+sbs_11,1206.69,1175.58,transit
