@@ -5,6 +5,8 @@ UDN Cell Sleeping Deployments.
 Computes Area Spectral Efficiency (ASE), SINR Coverage Probability, and
 Network Energy Efficiency as a function of active SBS spatial density lambda_act
 and thinning fraction p_active in [0.2, 1.0].
+
+contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

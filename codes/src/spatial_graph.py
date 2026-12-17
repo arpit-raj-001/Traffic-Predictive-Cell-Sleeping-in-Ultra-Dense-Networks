@@ -7,6 +7,8 @@ Implements:
 3. ChebNet-style multi-hop spatial diffusion features (X, L X, L^2 X) capturing
    1-hop and 2-hop traffic wave propagation across adjacent urban small cells.
 4. Spatial autocorrelation diagnostic (Moran's I) quantifying clustering strength.
+
+contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

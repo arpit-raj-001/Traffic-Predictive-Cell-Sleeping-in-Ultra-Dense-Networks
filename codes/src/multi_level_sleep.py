@@ -9,6 +9,8 @@ Models four operational depths per NR gNodeB energy-saving specifications:
 
 Demonstrates a Two-Timescale Hierarchical Controller combining predictive SM3
 shutdown across 15-min slots with opportunistic SM1/SM2 micro-sleep between bursts.
+
+contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

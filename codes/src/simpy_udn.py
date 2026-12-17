@@ -9,6 +9,8 @@ overhead E_switch, and coverage/delay QoS metrics across 5 scheduling policies:
   3. HysteresisThreshold (reactive dual threshold)
   4. PredictiveSleep (proactive spatio-temporal ML prediction + coverage guard)
   5. OracleSleep (clairvoyant upper bound)
+
+  contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

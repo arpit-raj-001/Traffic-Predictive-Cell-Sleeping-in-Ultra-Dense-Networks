@@ -4,6 +4,8 @@ Spatio-temporal cellular traffic generator and UDN topology builder.
 Models an urban/suburban ultra-dense network (UDN) with functional spatial zones
 (commercial, residential, transit, mixed), spatial adjacency spillover, diurnal
 and weekly periodicities, AR(1) temporal correlation, and bursty demand surges.
+
+contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

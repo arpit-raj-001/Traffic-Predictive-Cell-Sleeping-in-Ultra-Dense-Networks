@@ -7,6 +7,8 @@ References for physical models:
 - 3GPP UMa / UMi Pathloss: 3GPP TR 36.814 / TR 38.901.
 - Traffic-Predictive BS Sleeping: Y. Zhu & S. Wang (IEEE ICC 2021),
   J. Lin et al. (IEEE TNSE, DOI: 10.1109/TNSE.2021.3109614).
+
+  contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass, field

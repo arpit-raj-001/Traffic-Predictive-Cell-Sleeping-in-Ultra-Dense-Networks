@@ -9,6 +9,8 @@ Comprehensive Innovation & Ablation Experiments Suite:
 
 Generates innovation CSV tables in `results/` and two figures (`fig7`, `fig8`)
 in `plots/`, `report/figures/`, and `plots_and_figures/`.
+
+contributors :- aadya , arpit , mardav
 """
 
 import os

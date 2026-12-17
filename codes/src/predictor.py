@@ -9,6 +9,8 @@ Implements and benchmarks:
    (short-term, daily, weekly) with spatial neighbor graph aggregations
    (W_adj @ X), inspired by Zhu & Wang (ICC 2021) and Lin et al. (TNSE 2021).
 5. ST_HGBR: Spatio-Temporal Histogram Gradient Boosted Trees.
+
+contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

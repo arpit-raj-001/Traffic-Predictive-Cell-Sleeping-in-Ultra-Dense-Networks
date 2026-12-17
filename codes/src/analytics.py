@@ -6,6 +6,8 @@ Provides closed-form expressions for:
 2. Break-even sleep duration T_min accounting for wake-up transient & switching energy.
 3. Analytical expected BS power, energy efficiency, and optimal load threshold rho_th*.
 4. Analytical M/G/1 processor-sharing + wake-up transient delay and coverage outage bounds.
+
+contributors :- aadya , arpit , mardav
 """
 
 from typing import Tuple

@@ -3,6 +3,8 @@ Publication-quality IEEE-formatted plotting utilities for IGCN Group 17.
 
 Saves every figure in both 300-DPI PNG (for inspection/PPT) and vector PDF
 (for crisp IEEEtran LaTeX embedding).
+
+contributors :- aadya , arpit , mardav
 """
 
 import os

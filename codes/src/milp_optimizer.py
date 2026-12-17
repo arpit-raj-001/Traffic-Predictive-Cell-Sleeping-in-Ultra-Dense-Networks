@@ -9,6 +9,8 @@ and continuous traffic offloading problem at each control slot:
     - Cell i load <= 0.85 * C_i * s_i
     - Coverage guard: sum_{j in N_i} s_j >= k_min * (1 - s_i)
     - MBS offload total <= C_offload_max
+
+    contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass

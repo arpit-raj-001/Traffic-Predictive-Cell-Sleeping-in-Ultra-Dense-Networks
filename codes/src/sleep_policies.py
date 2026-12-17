@@ -8,6 +8,8 @@ Implements an extensible `BaseSleepPolicy` interface and six distinct controller
    instead of parametric Gaussian margins.
 4. QLearningSleepPolicy: Online tabular/contextual Q-learning controller that adapts
    per-zone sleep thresholds from observed energy savings and wake-miss delay penalties.
+
+   contributors :- aadya , arpit , mardav
 """
 
 from abc import ABC, abstractmethod

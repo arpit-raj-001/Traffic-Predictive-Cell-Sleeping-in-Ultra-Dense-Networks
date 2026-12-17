@@ -8,6 +8,10 @@ Innovative Spatio-Temporal Predictors & Uncertainty Calibrators:
    skewed/heavy-tailed flash-crowd traffic bursts.
 3. OnlineRLSDriftPredictor: Recursive Least Squares (forgetting factor lambda=0.985)
    continual learner adapting online to non-stationary regime shifts.
+
+   
+   
+contributors :- aadya , arpit , mardav
 """
 
 from dataclasses import dataclass
